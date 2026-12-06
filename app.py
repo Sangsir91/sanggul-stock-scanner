@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.24.2 PRO · BLUE CHIP 10 CARDS · DUAL WATCHLIST · SIMPLE 600 · ANAK HASIAN"
+APP_VERSION = "V11.27.2 PRO · INLINE TOP 6 CHARTS · AUTO SIGNAL · PAPER PORTFOLIO · SIMPLE 600"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -639,6 +639,47 @@ def load_data(ticker,period="2y",interval="1d"):
     except Exception:
         return pd.DataFrame()
 
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def load_auto_watch_universe_snapshot(limit=150):
+    """Dedicated 150-ticker monitor; independent from manual 600-stock scan."""
+    tickers=load_universe()[:int(limit)]
+    rows=[]; failures=[]
+    for ticker in tickers:
+        try:
+            hist=load_data(ticker, "2y", "1d")
+            metrics=analyze(hist)
+            if metrics is None:
+                failures.append(str(ticker)); continue
+            row=dict(metrics); row["Ticker"]=str(ticker).upper()
+            row["CurrentPrice"]=row.get("Close",np.nan)
+            row["AutoMonitorDataDate"]=row.get("DataDate","—")
+            row["AutoMonitorScope"]="DEDICATED 150 · EOD OHLCV"
+            rows.append(row)
+        except Exception:
+            failures.append(str(ticker))
+    result=pd.DataFrame(rows)
+    if not result.empty:
+        result=result.drop_duplicates("Ticker",keep="last").reset_index(drop=True)
+    return result, failures, len(tickers)
+
+def render_auto_refresh(interval_ms=900000):
+    """Refresh only the active monitor page; data cache also expires every 15 min."""
+    try:
+        from streamlit_autorefresh import st_autorefresh
+        st_autorefresh(interval=interval_ms, key="anak_hasian_auto_monitor_15m")
+        return True
+    except Exception:
+        st.caption("Auto-refresh component tidak tersedia; data tetap memakai cache 15 menit dan halaman perlu dimuat ulang manual.")
+        return False
+
+def get_auto_monitor_snapshot():
+    render_auto_refresh(900000)
+    with st.spinner("Memperbarui watchlist otomatis 150 saham (tanpa Scan 600)…"):
+        snapshot, failures, requested=load_auto_watch_universe_snapshot(150)
+    st.caption(f"Pemantauan otomatis: {len(snapshot)}/{requested} saham berhasil dianalisis · cache 15 menit · sumber Yahoo Finance OHLCV harian/EOD. Gagal/kurang data: {len(failures)}.")
+    return snapshot
 
 def _download_live_quote_batch(tickers, interval="5m"):
     """Fetch current intraday quote plus basic price/volume pressure context.
@@ -2331,6 +2372,83 @@ def blue_chip_trend_watchlist(full):
     return d.sort_values(["BlueChipRank", "Return20D"], ascending=[True, False], na_position="last")
 
 # =========================================================
+# V11.27 AUTO SIGNAL + PAPER PORTFOLIO (NO BROKER ORDER ROUTING)
+# =========================================================
+PAPER_DIR = os.path.join(BASE_DIR, "paper_trading")
+os.makedirs(PAPER_DIR, exist_ok=True)
+PAPER_FILE = os.path.join(PAPER_DIR, "paper_portfolio_v1127.json")
+PAPER_INITIAL_CAPITAL = 25_000_000.0
+PAPER_BUY_FEE_RATE = 0.0015
+PAPER_SELL_FEE_RATE = 0.0025
+
+def load_paper_ledger():
+    """Load local paper ledger. This ledger is virtual and never connects to BIONS."""
+    default={"version":"11.27","initial_capital":PAPER_INITIAL_CAPITAL,"positions":[],"closed_trades":[],"signal_log":[]}
+    try:
+        if os.path.isfile(PAPER_FILE):
+            with open(PAPER_FILE,"r",encoding="utf-8") as f:
+                data=json.load(f)
+            if isinstance(data,dict):
+                for k,v in default.items(): data.setdefault(k,v)
+                return data
+    except Exception as exc:
+        st.warning(f"Ledger paper trading tidak dapat dibaca: {exc}. Menggunakan ledger kosong di memori.")
+    return default
+
+def save_paper_ledger(data):
+    """Atomic local persistence for paper-only transactions."""
+    tmp=PAPER_FILE+".tmp"
+    with open(tmp,"w",encoding="utf-8") as f: json.dump(data,f,ensure_ascii=False,indent=2,default=str)
+    os.replace(tmp,PAPER_FILE)
+
+def paper_position_size(entry, stop, cash, risk_fraction=0.005):
+    try:
+        entry=float(entry); stop=float(stop); cash=float(cash)
+        if not all(np.isfinite(x) and x>0 for x in (entry,stop,cash)) or stop>=entry: return 0,0.0
+        risk_budget=PAPER_INITIAL_CAPITAL*risk_fraction
+        shares=int(risk_budget/(entry-stop))
+        lots=shares//100
+        while lots>0 and lots*100*entry*(1+PAPER_BUY_FEE_RATE)>cash: lots-=1
+        return int(lots),float(lots*100*entry)
+    except Exception: return 0,0.0
+
+def paper_cash_and_equity(ledger, marks=None):
+    marks=marks or {}; cash=float(ledger.get("initial_capital",PAPER_INITIAL_CAPITAL))
+    for closed in ledger.get("closed_trades",[]):
+        q=int(closed.get("lots",0))*100; cash+=q*float(closed.get("exit",0))*(1-PAPER_SELL_FEE_RATE)-q*float(closed.get("entry",0))*(1+PAPER_BUY_FEE_RATE)
+    market_value=0.0; unrealized=0.0
+    for pos in ledger.get("positions",[]):
+        qty=int(pos.get("lots",0))*100; entry=float(pos.get("entry",0)); px=float(marks.get(pos.get("ticker"),entry) or entry)
+        cost=qty*entry*(1+PAPER_BUY_FEE_RATE); cash-=cost
+        market_value+=qty*px
+        unrealized+=qty*(px-entry)-qty*px*PAPER_SELL_FEE_RATE-qty*entry*PAPER_BUY_FEE_RATE
+    return cash,market_value,unrealized,cash+market_value
+
+def paper_add_signal(ledger, row, strategy, lots, entry, stop, tp1, tp2):
+    ticker=str(row.get("Ticker","-")).upper()
+    if any(str(x.get("ticker")).upper()==ticker and x.get("strategy")==strategy for x in ledger.get("positions",[])):
+        return False,"Posisi untuk ticker dan strategi ini masih terbuka. Tidak dibuat duplikat."
+    qty=int(lots)*100; cost=qty*float(entry)*(1+PAPER_BUY_FEE_RATE)
+    cash,_,_,_=paper_cash_and_equity(ledger)
+    if lots<=0 or cost>cash: return False,"Lot tidak valid atau kas simulasi tidak mencukupi."
+    stamp=datetime.now().astimezone().isoformat(timespec="seconds")
+    pos={"ticker":ticker,"strategy":strategy,"lots":int(lots),"entry":float(entry),"stop":float(stop),"tp1":float(tp1),"tp2":float(tp2),"opened_at":stamp,"signal_status":"PAPER_OPEN","source":"V11.27 AUTO SIGNAL · USER CONFIRMED PAPER ENTRY"}
+    ledger.setdefault("positions",[]).append(pos)
+    ledger.setdefault("signal_log",[]).append({**pos,"event":"PAPER_ENTRY_REGISTERED"})
+    save_paper_ledger(ledger)
+    return True,"Posisi simulasi berhasil dicatat. Tidak ada order yang dikirim ke broker."
+
+def paper_close_position(ledger, index, exit_price, reason="MANUAL PAPER EXIT"):
+    try:
+        pos=ledger["positions"].pop(int(index)); qty=int(pos["lots"])*100; px=float(exit_price)
+        gross=(px-float(pos["entry"]))*qty
+        fees=qty*px*PAPER_SELL_FEE_RATE+qty*float(pos["entry"])*PAPER_BUY_FEE_RATE
+        trade={**pos,"exit":px,"closed_at":datetime.now().astimezone().isoformat(timespec="seconds"),"gross_pnl":gross,"estimated_fees":fees,"net_pnl":gross-fees,"net_proceeds":qty*px*(1-PAPER_SELL_FEE_RATE),"exit_reason":reason,"signal_status":"PAPER_CLOSED"}
+        ledger.setdefault("closed_trades",[]).append(trade); ledger.setdefault("signal_log",[]).append({**trade,"event":"PAPER_EXIT_REGISTERED"})
+        save_paper_ledger(ledger); return True,trade
+    except Exception as exc: return False,str(exc)
+
+# =========================================================
 # HEADER + SIDEBAR
 # =========================================================
 header("📈 ANAK HASIAN Stock Scanner",f"{APP_VERSION} · Scanner universe 600 saham · Technical + Fundamental · TradingView")
@@ -2351,7 +2469,7 @@ with st.sidebar:
     st.divider()
     st.markdown("#### 🧭 Menu Utama")
     # One unified view replaces duplicate Dashboard/Top 3/10/50/150 pages.
-    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor"]
+    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧪 Paper Trading & Signal Log","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor"]
     mode=st.radio("Pilih menu",menu_modes,index=0,key="main_view_mode",label_visibility="collapsed")
     st.caption("Tampilan ringkas. Daftar Top 3/10/50/150 digabungkan dalam Ringkasan & Kandidat.")
 
@@ -2541,6 +2659,18 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
                 for i,(_,r) in enumerate(constructive.head(6).iterrows(),1):
                     cr=r.to_dict(); cr["Status"]=r.get("DailyDisposition",r.get("Status","WATCH")); cards.append(_simple_card(cr,i))
                 st.markdown('<div class="simple-grid-cards">'+''.join(cards)+'</div>',unsafe_allow_html=True)
+                # Inline chart previews for all six highest-ranked Daily candidates, in a compact 2-column grid.
+                st.markdown('<div class="simple-section-title" style="margin-top:14px">📈 GRAFIK LANGSUNG · DAILY TRADING · RANK 1–6</div><div class="simple-note">Enam grafik TradingView ditampilkan langsung dalam susunan dua kolom. Timeframe harian; gunakan sebagai alat konfirmasi, bukan sinyal beli otomatis.</div>',unsafe_allow_html=True)
+                daily_chart_rows=list(constructive.head(6).iterrows())
+                for chart_idx in range(0,len(daily_chart_rows),2):
+                    chart_cols=st.columns(2,gap="small")
+                    for chart_offset,(chart_col,(chart_index,chart_row)) in enumerate(zip(chart_cols,daily_chart_rows[chart_idx:chart_idx+2])):
+                        chart_rank=chart_idx + chart_offset + 1
+                        chart_symbol=str(chart_row.get("Ticker",""))
+                        with chart_col:
+                            if chart_symbol:
+                                st.markdown(f"**#{chart_rank} · {chart_symbol}**")
+                                tradingview_chart(chart_symbol,interval="D",height=300,theme="dark")
             if not bearish.empty:
                 with st.expander(f"⚠️ Bearish / Invalidation Review ({len(bearish)} saham)"):
                     show_table(bearish,[c for c in ["DailyRank","Ticker","CurrentPrice","DailyDisposition","DailyRankReason","DailyScore","IntradayDataQuality","PriceActionBias","Structure","BreakoutQuality","PAWarnings","RSI","VolumeRatio","Entry","SL","TP1","RR"] if c in bearish.columns],"Bearish / invalidation review")
@@ -2560,6 +2690,18 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
                     cr=wr.to_dict(); cr.update({"CurrentPrice":wr.get("Close",np.nan),"Setup":wr.get("WeeklySetup","—"),"Status":wr.get("WeeklyStatus","WAIT"),"RSI":wr.get("WeeklyRSI",np.nan),"MA20":wr.get("WeeklyMA20",np.nan),"MA50":wr.get("WeeklyMA50",np.nan),"MA200":wr.get("WeeklyMA200",np.nan),"Entry":wr.get("WeeklyEntry",np.nan),"SL":wr.get("WeeklySL",np.nan),"TP1":wr.get("WeeklyTP1",np.nan),"RR":wr.get("WeeklyRR",np.nan)})
                     weekly_cards.append(_simple_card(cr,i))
                 st.markdown('<div class="simple-grid-cards">'+''.join(weekly_cards)+'</div>',unsafe_allow_html=True)
+                # Inline chart previews for all six highest-ranked Swing candidates, in a compact 2-column grid.
+                st.markdown('<div class="simple-section-title" style="margin-top:14px">📈 GRAFIK LANGSUNG · SWING MINGGUAN · RANK 1–6</div><div class="simple-note">Enam grafik TradingView ditampilkan langsung dalam susunan dua kolom. Timeframe mingguan untuk membaca tren menengah; bukan instruksi BUY.</div>',unsafe_allow_html=True)
+                weekly_chart_rows=list(weekly_view.head(6).iterrows())
+                for chart_idx in range(0,len(weekly_chart_rows),2):
+                    chart_cols=st.columns(2,gap="small")
+                    for chart_offset,(chart_col,(chart_index,chart_row)) in enumerate(zip(chart_cols,weekly_chart_rows[chart_idx:chart_idx+2])):
+                        chart_rank=chart_idx + chart_offset + 1
+                        chart_symbol=str(chart_row.get("Ticker",""))
+                        with chart_col:
+                            if chart_symbol:
+                                st.markdown(f"**#{chart_rank} · {chart_symbol}**")
+                                tradingview_chart(chart_symbol,interval="W",height=300,theme="dark")
                 with st.expander(f"📋 Daftar lengkap Swing Mingguan ({len(weekly_view)} saham)"):
                     show_table(weekly_view,[c for c in ["SwingRank","SwingRankTier","Ticker","WeeklySetup","WeeklyStatus","WeeklyRankReason","SwingScore","WeeklyCandlePattern","WeeklyPriceActionBias","WeeklyStructure","WeeklyBreakoutQuality","WeeklyPAWarnings","WeeklyRSI","WeeklyMA20","WeeklyMA50","WeeklyMA200","WeeklyEntry","WeeklySL","WeeklyTP1","WeeklyTP2","WeeklyRR","DailySetup","DailyPriceActionBias","DailyCandlePattern","DailyStructure","DailyPAWarnings","DailyRR","Close"] if c in weekly_view.columns],"Semua kandidat swing")
         st.divider()
@@ -2618,7 +2760,8 @@ if mode=="📊 Dashboard":
 
 elif mode=="⚡ Trading Harian":
     header("⚡ Trading Harian","DUAL WATCHLIST: Opportunity untuk penemuan setup; Execution hanya kandidat yang lulus seluruh gate dan trigger. Ranking watchlist bukan sinyal beli.")
-    d=daily_table(active["full"])
+    auto_snapshot=get_auto_monitor_snapshot()
+    d=daily_table(auto_snapshot)
     if d.empty: st.info("Belum ada kandidat yang memiliki data minimum untuk dianalisis. Periksa feed dan universe.")
     else:
         disp=d["DailyDisposition"].astype(str).str.upper()
@@ -2660,13 +2803,83 @@ elif mode=="⚡ Trading Harian":
             ticker=st.selectbox("Pilih saham untuk chart",constructive.Ticker.tolist(),key="daily_ticker")
             st.link_button("📈 TradingView Penuh ↗", tv_link(ticker,"1D"), use_container_width=False)
 
+elif mode == "🧪 Paper Trading & Signal Log":
+    header("🧪 Paper Trading & Signal Log", "Simulasi modal Rp25 juta · Auto Signal · tidak mengirim order ke BIONS.")
+    render_auto_refresh(900000)
+    ledger=load_paper_ledger()
+    snap, failures, requested=load_auto_watch_universe_snapshot(150)
+    st.caption(f"Sumber kandidat: pemantauan khusus {len(snap)}/{requested} saham · Yahoo Finance OHLCV harian/EOD · cache 15 menit. Paper ledger disimpan lokal pada folder paper_trading.")
+    daily=daily_table(snap) if not snap.empty else pd.DataFrame()
+    swing=weekly_candidates(snap) if not snap.empty else pd.DataFrame()
+    mark_map={str(r.get("Ticker")).upper():float(r.get("CurrentPrice",r.get("Close",np.nan))) for _,r in snap.iterrows() if pd.notna(r.get("CurrentPrice",r.get("Close",np.nan)))}
+    cash,mv,unreal,equity=paper_cash_and_equity(ledger,mark_map)
+    realized=sum(float(x.get("net_pnl",0)) for x in ledger.get("closed_trades",[]))
+    metric_strip([("Modal awal",fmt(ledger.get("initial_capital",PAPER_INITIAL_CAPITAL))), ("Kas simulasi",fmt(cash)), ("Nilai posisi",fmt(mv)), ("Unrealized P/L*",fmt(unreal)), ("Realized P/L",fmt(realized))])
+    st.caption("*P/L terbuka memakai harga penutupan EOD terakhir yang tersedia dan estimasi biaya; bukan harga live atau hasil broker.")
+    st.markdown("#### 1. Daftarkan simulasi sinyal")
+    strat=st.radio("Strategi",["Daily Trading","Swing Mingguan"],horizontal=True,key="paper_strategy")
+    source=daily.copy() if strat=="Daily Trading" else swing.copy()
+    if source.empty:
+        st.warning("Belum ada kandidat dengan data memadai. Tidak ada sinyal yang dipaksakan.")
+    else:
+        if strat=="Daily Trading":
+            eligible=source[source.get("DailyExecutionEligible",pd.Series(False,index=source.index)).fillna(False).astype(bool)].copy() if "DailyExecutionEligible" in source else pd.DataFrame()
+            st.info("Daily: hanya kandidat yang lulus Execution Gate ditawarkan untuk simulasi entry. Lolos gate bukan jaminan profit.")
+            if eligible.empty: st.warning("Belum ada kandidat Daily yang lulus seluruh gate. Paper entry belum dapat didaftarkan dari strategi ini.")
+            candidate=eligible
+            entry_col,sl_col,tp1_col,tp2_col="Entry","SL","TP1","TP2"
+        else:
+            candidate=source[source["WeeklyStatus"].astype(str).str.contains("POSITIVE WEEKLY SETUP",case=False,na=False)].copy()
+            st.warning("Swing weekly dari OHLCV adalah WATCH/positive setup, bukan execution-ready. Entry simulasi hanya untuk menguji skenario dan memerlukan persetujuan pengguna.")
+            entry_col,sl_col,tp1_col,tp2_col="WeeklyEntry","WeeklySL","WeeklyTP1","WeeklyTP2"
+        if not candidate.empty:
+            options=candidate["Ticker"].astype(str).tolist()
+            selected=st.selectbox("Pilih ticker",options,key="paper_ticker_"+strat)
+            rr=candidate[candidate["Ticker"].astype(str)==selected].iloc[0]
+            entry_v=float(rr.get(entry_col,np.nan)); sl_v=float(rr.get(sl_col,np.nan)); tp1_v=float(rr.get(tp1_col,np.nan)); tp2_v=float(rr.get(tp2_col,np.nan))
+            lots,notional=paper_position_size(entry_v,sl_v,cash)
+            c1,c2,c3,c4=st.columns(4)
+            c1.metric("Entry referensi",fmt(entry_v)); c2.metric("Stop Loss",fmt(sl_v)); c3.metric("TP1",fmt(tp1_v)); c4.metric("Lot hasil risk 0,5%",str(lots))
+            st.caption(f"Nilai posisi estimasi {fmt(notional)} · risiko kotor maksimum ke SL sekitar {fmt(max(entry_v-sl_v,0)*lots*100)} · fee beli estimasi {PAPER_BUY_FEE_RATE*100:.2f}%.")
+            if st.button("Catat PAPER ENTRY (bukan order broker)",type="primary",disabled=(lots<=0 or not all(np.isfinite(v) and v>0 for v in [entry_v,sl_v,tp1_v]))):
+                ok,msg=paper_add_signal(ledger,rr.to_dict(),strat,lots,entry_v,sl_v,tp1_v,tp2_v)
+                (st.success if ok else st.error)(msg)
+                if ok: st.rerun()
+        else:
+            st.info("Belum ada kandidat yang memenuhi kriteria penawaran paper entry pada strategi ini.")
+    st.markdown("#### 2. Posisi simulasi terbuka")
+    positions=ledger.get("positions",[])
+    if positions:
+        pos_df=pd.DataFrame([{**p,"mark_price":mark_map.get(p.get("ticker"),p.get("entry")),"unrealized_gross":(mark_map.get(p.get("ticker"),p.get("entry"))-float(p.get("entry",0)))*int(p.get("lots",0))*100} for p in positions])
+        show_table(pos_df,[c for c in ["ticker","strategy","lots","entry","mark_price","stop","tp1","tp2","unrealized_gross","opened_at","signal_status"] if c in pos_df.columns],"Paper Open Positions")
+        labels=[f"{i+1}. {p['ticker']} · {p['strategy']} · {p['lots']} lot" for i,p in enumerate(positions)]
+        close_idx=st.selectbox("Pilih posisi untuk ditutup dalam simulasi",range(len(labels)),format_func=lambda i:labels[i],key="paper_close_idx")
+        default_exit=float(mark_map.get(positions[close_idx].get("ticker"),positions[close_idx].get("entry",0)))
+        exit_px=st.number_input("Harga keluar simulasi",min_value=0.0,value=float(max(default_exit,0.01)),step=1.0,key="paper_exit_price")
+        if st.button("Tutup posisi simulasi",key="paper_close_btn"):
+            ok,result=paper_close_position(ledger,close_idx,exit_px)
+            if ok: st.success(f"Paper trade ditutup. Net P/L estimasi: {fmt(result['net_pnl'])}"); st.rerun()
+            else: st.error(str(result))
+    else: st.info("Belum ada posisi simulasi terbuka.")
+    st.markdown("#### 3. Riwayat transaksi dan sinyal")
+    closed=ledger.get("closed_trades",[])
+    if closed:
+        show_table(pd.DataFrame(closed),[c for c in ["ticker","strategy","lots","entry","exit","net_pnl","estimated_fees","exit_reason","opened_at","closed_at"] if c in pd.DataFrame(closed).columns],"Closed Paper Trades")
+    else: st.caption("Belum ada transaksi simulasi yang ditutup.")
+    with st.expander("Audit signal log",expanded=False):
+        logs=ledger.get("signal_log",[])
+        if logs: show_table(pd.DataFrame(logs),[c for c in ["event","ticker","strategy","entry","stop","tp1","tp2","lots","opened_at","closed_at","net_pnl"] if c in pd.DataFrame(logs).columns],"Signal Audit Log")
+        else: st.caption("Belum ada catatan sinyal.")
+    st.warning("V11.27 adalah Auto Signal + Paper Trading. Tidak ada koneksi API, login, PIN, atau pengiriman order ke BIONS. Harga sumber EOD dapat tertunda; selalu verifikasi harga, spread, fraksi harga, dan status pasar sebelum transaksi nyata.")
+
 elif mode == "🏦 Blue Chip Trend":
     header("🏦 Blue Chip Trend Watchlist", "Pemantauan tren saham unggulan IDX · terpisah dari Opportunity dan Execution Watchlist.")
     st.info("Watchlist ini memantau tren, bukan rekomendasi beli. Status tidak pernah otomatis meloloskan saham ke Execution Watchlist.")
-    if active is None or not isinstance(active, dict) or active.get("full") is None or active["full"].empty:
-        st.warning("Belum ada hasil scan. Jalankan Scan Saham terlebih dahulu agar indikator EOD tersedia.")
+    auto_snapshot=get_auto_monitor_snapshot()
+    if auto_snapshot is None or auto_snapshot.empty:
+        st.warning("Data pemantauan otomatis belum tersedia. Periksa koneksi dan sumber data.")
     else:
-        bc = blue_chip_trend_watchlist(active["full"])
+        bc = blue_chip_trend_watchlist(auto_snapshot)
         if bc.empty:
             st.warning("Belum ada saham pantauan yang ditemukan di hasil scan. Periksa apakah ticker termasuk universe dan berhasil diunduh.")
         else:
@@ -2707,8 +2920,9 @@ elif mode == "🏦 Blue Chip Trend":
 
 elif mode in ["📅 Swing Mingguan", "📅 Swing Trading Mingguan"]:
     header("📅 Swing Trading Mingguan","Horizon beberapa hari hingga beberapa minggu · urutan tier konstruktif, bearish-review, dan WAIT dijelaskan.")
-    st.info("Untuk menjaga kecepatan, validasi weekly dilakukan pada kandidat Top 50 EOD, bukan mengunduh ulang 600 saham.")
-    w=weekly_candidates(focus)
+    st.info("Watchlist Swing diperbarui otomatis dari pemantauan khusus 150 saham; tidak bergantung pada Scan 600.")
+    auto_snapshot=get_auto_monitor_snapshot()
+    w=weekly_candidates(auto_snapshot)
     if w.empty: st.warning("Belum ada kandidat weekly. Pastikan EOD snapshot tersedia dan data weekly dapat diambil.")
     else:
         metric_strip([("Kandidat",str(len(w))), ("Setup positif",str(w.WeeklyStatus.astype(str).str.contains("POSITIVE WEEKLY SETUP").sum())), ("Breakout",str((w.WeeklySetup=="BREAKOUT").sum())), ("Avg R/R",fmt(pd.to_numeric(w.WeeklyRR,errors="coerce").mean(),2))])
