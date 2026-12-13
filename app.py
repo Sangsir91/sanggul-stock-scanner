@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.29.0 PRO · QUANTITATIVE INTELLIGENCE · PROFESSIONAL ANALYTICS · AUTO SIGNAL · SIMPLE 600"
+APP_VERSION = "V11.30.9 PRO · IHSG CANDLESTICK DASHBOARD · AUTO SIGNAL · SIMPLE 600"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1927,7 +1927,7 @@ def _fundamental_line(r):
         if pd.notna(v): vals.append(f"{label} {fmt(v,1)}{suffix}")
     return " · ".join(vals) if vals else "Fundamental: belum tersedia"
 
-def _simple_card(r, rank=1, morning=None):
+def _simple_card(r, rank=1, morning=None, include_tv_link=True):
     """Minimal brokerage-style card: status, price, plan, and one next action.
 
     Normalize pandas Series/DataFrame-like inputs before boolean checks; pandas
@@ -2000,6 +2000,7 @@ def _simple_card(r, rank=1, morning=None):
     rsi=fmt(r.get('RSI',np.nan),0)
     fundamental=_fundamental_line(r)
     tv=tv_link(ticker)
+    tv_action=f"<a class='simple-tv' href='{tv}' target='_blank'>Buka Chart TradingView ↗</a>" if include_tv_link else ""
     # Human-readable evidence: separate why it ranked from whether execution is allowed.
     diagnosis=[]
     for key,label in [("CandlePattern","Candle"),("PriceActionBias","Bias"),("Structure","Structure"),("BreakoutQuality","Breakout")]:
@@ -2041,7 +2042,7 @@ def _simple_card(r, rank=1, morning=None):
       <div class='simple-grid'><div><span>ENTRY</span><b>{entry}</b></div><div><span>STOP LOSS</span><b>{sl}</b></div><div><span>TARGET 1</span><b>{tp1}</b></div><div><span>R/R</span><b>{rr}</b></div></div>
       <div class='minimal-next'><b>Berikutnya:</b> {action}</div>
       <details class='minimal-detail'><summary>Audit Setup</summary><div><b>Alasan utama:</b> {review_reason}</div><div><b>Price action:</b> {evidence}</div><div><b>Konfirmasi:</b> RSI {rsi} · MA20 {fmt(r.get('MA20',np.nan))} · MA50 {fmt(r.get('MA50',np.nan))} · Volume {fmt(r.get('VolumeRatio',np.nan),1)}x</div><div><b>Data & gate:</b> {data_label}{age_label} · {live_status or 'NOT VALIDATED'}</div><div><b>Catatan:</b> WATCH bukan sinyal beli; validasi trigger dan harga pada chart sebelum entry.</div></details>
-      <a class='simple-tv' href='{tv}' target='_blank'>Buka Chart TradingView ↗</a>
+      {tv_action}
     </div>"""
 
 def dashboard_summary(active, meta, action, opp, focus, enrich, ihsg, ih20, ih50, regime):
@@ -2522,7 +2523,7 @@ def paper_quant_metrics(ledger):
 header("📈 ANAK HASIAN Stock Scanner",f"{APP_VERSION} · Scanner universe 600 saham · Technical + Fundamental · TradingView")
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.29.0 PRO · QUANTITATIVE INTELLIGENCE · DUAL WATCHLIST · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.30.0 PRO · IHSG MARKET INTELLIGENCE · DUAL WATCHLIST · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
@@ -2537,7 +2538,7 @@ with st.sidebar:
     st.divider()
     st.markdown("#### 🧭 Menu Utama")
     # One unified view replaces duplicate Dashboard/Top 3/10/50/150 pages.
-    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧪 Paper Trading & Signal Log","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","📐 Quantitative Intelligence"]
+    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","🌐 Market Intelligence"]
     mode=st.radio("Pilih menu",menu_modes,index=0,key="main_view_mode",label_visibility="collapsed")
     st.caption("Tampilan ringkas. Daftar Top 3/10/50/150 digabungkan dalam Ringkasan & Kandidat.")
 
@@ -2578,6 +2579,205 @@ if current_scan is not None:
     active=current_scan
 if active is not None:
     active=_ensure_layers(active)
+
+
+# =========================================================
+# V11.30 MARKET INTELLIGENCE — additive module, legacy engines untouched
+# =========================================================
+if mode == "🌐 Market Intelligence":
+    st.markdown("""
+    <style>
+    .mi-hero{background:linear-gradient(115deg,#071a2c 0%,#0c3152 58%,#105ca5 100%);border:1px solid #27618d;border-radius:18px;padding:22px 24px;margin:4px 0 16px;box-shadow:0 14px 34px rgba(0,0,0,.22)}
+    .mi-eyebrow{font-size:10px;letter-spacing:1.4px;font-weight:800;color:#79c8ff;text-transform:uppercase}
+    .mi-title{font-size:27px;font-weight:900;color:#f4f9ff;letter-spacing:-.5px;margin:4px 0}
+    .mi-sub{font-size:12px;color:#b3cce1}
+    .mi-panel{background:linear-gradient(145deg,#0a2137,#081a2b);border:1px solid #244864;border-radius:15px;padding:15px 16px;height:100%;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+    .mi-kicker{font-size:10px;color:#91abc3;text-transform:uppercase;letter-spacing:.9px;font-weight:800}
+    .mi-value{font-size:25px;font-weight:900;color:#f5f9ff;margin:5px 0 2px}
+    .mi-note{font-size:11px;color:#91abc3}
+    .mi-section{font-size:17px;font-weight:850;color:#f2f7ff;margin:20px 0 9px}
+    .mi-chip{display:inline-block;border:1px solid #285879;background:#0b2a45;color:#9ed7ff;border-radius:999px;padding:4px 9px;font-size:10px;font-weight:800}
+    .mi-sector{background:#0a2034;border:1px solid #21435e;border-radius:11px;padding:11px 12px;min-height:86px}
+    .mi-sector-name{font-size:12px;font-weight:800;color:#eaf4ff}
+    .mi-sector-val{font-size:18px;font-weight:900;color:#f5f9ff;margin-top:4px}
+    .mi-muted{color:#92abc0;font-size:11px}
+    .mi-panel{min-height:unset}
+    div[data-testid="stHorizontalBlock"]{align-items:stretch}
+    div[data-testid="stMetric"]{background:#0a2034;border:1px solid #244864;border-radius:10px;padding:8px 10px}
+    </style>
+    <div class="mi-hero">
+      <div class="mi-eyebrow">ANAK HASIAN · MARKET INTELLIGENCE TERMINAL</div>
+      <div class="mi-title">IHSG Market Pulse</div>
+      <div class="mi-sub">Market regime · breadth participation · sector leadership · data quality</div>
+    </div>
+    """,unsafe_allow_html=True)
+    full_mi=active.get("full",pd.DataFrame()) if isinstance(active,dict) else pd.DataFrame()
+    if full_mi is None or full_mi.empty:
+        st.warning("Belum tersedia snapshot saham untuk menghitung Market Breadth. Jalankan Scan 600 manual atau muat snapshot EOD terlebih dahulu. Menu ini tidak menjalankan Scan 600 secara otomatis.")
+        st.stop()
+    dmi=full_mi.copy()
+    for col in ["Close","CurrentPrice","Volume","MA20","MA50","MA200","Return20D","Return60D"]:
+        if col in dmi.columns: dmi[col]=pd.to_numeric(dmi[col],errors="coerce")
+    pxcol="CurrentPrice" if "CurrentPrice" in dmi.columns else "Close"
+    dmi["_PX"]=pd.to_numeric(dmi.get(pxcol,pd.Series(np.nan,index=dmi.index)),errors="coerce")
+    dmi["_VALUE"]=dmi["_PX"]*pd.to_numeric(dmi.get("Volume",pd.Series(0,index=dmi.index)),errors="coerce").fillna(0)
+    valid=dmi[dmi["_PX"].gt(0)].copy()
+    if valid.empty:
+        st.warning("Tidak ada harga valid pada snapshot. Market Breadth belum dapat dihitung.")
+        st.stop()
+    auto150=valid.sort_values("_VALUE",ascending=False).head(150).copy()
+    breadth600=valid.copy()
+    def _breadth_stats(frame):
+        n=len(frame)
+        if n==0: return {"n":0,"up":0,"down":0,"flat":0,"ma20":None,"ma50":None,"ma200":None,"upvol":0,"downvol":0}
+        chg=pd.to_numeric(frame.get("ChangePct",frame.get("DailyChangePct",pd.Series(np.nan,index=frame.index))),errors="coerce")
+        if chg.isna().all() and "PreviousClose" in frame.columns:
+            prev=pd.to_numeric(frame["PreviousClose"],errors="coerce")
+            chg=(pd.to_numeric(frame["_PX"],errors="coerce")/prev-1)*100
+        up=int((chg>0).sum()); down=int((chg<0).sum()); flat=int(chg.eq(0).sum())
+        def pct_above(ma):
+            if ma not in frame.columns: return None
+            m=pd.to_numeric(frame[ma],errors="coerce"); ok=frame["_PX"].notna() & m.notna()
+            return round(float((frame.loc[ok,"_PX"]>m[ok]).mean()*100),1) if ok.any() else None
+        vol=pd.to_numeric(frame.get("Volume",pd.Series(0,index=frame.index)),errors="coerce").fillna(0)
+        return {"n":n,"up":up,"down":down,"flat":flat,"ma20":pct_above("MA20"),"ma50":pct_above("MA50"),"ma200":pct_above("MA200"),"upvol":float(vol[chg>0].sum()),"downvol":float(vol[chg<0].sum())}
+    b150=_breadth_stats(auto150); b600=_breadth_stats(breadth600)
+    mi_meta=st.session_state.get("market_data_meta",{})
+    ihsg_ret20=None
+    try:
+        ihdf,_ihsrc=fetch_jkse_eod(None)
+        if ihdf is not None and len(ihdf)>=21:
+            ihclose=pd.to_numeric(ihdf["Close"],errors="coerce").dropna()
+            if len(ihclose)>=21: ihsg_ret20=float((ihclose.iloc[-1]/ihclose.iloc[-21]-1)*100)
+    except Exception: pass
+
+    # Fiin Trade-inspired infographic dashboard. All values use the existing calculations above.
+    breadth_scope=st.radio("Universe analisis",["Core 150 · Top traded value dari snapshot","Extended 600 · Seluruh snapshot tersedia"],horizontal=True,key="mi_breadth_scope")
+    chosen=auto150 if breadth_scope.startswith("Core") else breadth600
+    bs=b150 if breadth_scope.startswith("Core") else b600
+    meta=active.get("meta",{}) if isinstance(active,dict) else {}
+    status_txt=str(regime).replace("🟢 ","").replace("🟡 ","").replace("🔴 ","")
+    ddate=str(chosen.get("DataDate",pd.Series(dtype=object)).dropna().max()) if "DataDate" in chosen.columns and chosen["DataDate"].notna().any() else str(mi_meta.get("date","Tanggal tidak tersedia"))
+    coverage=round(bs["n"]/max(1,len(valid))*100,1)
+    adratio=(bs["up"]/bs["down"]) if bs["down"] else (float("inf") if bs["up"] else None)
+    adtxt=f"{adratio:.2f}" if adratio is not None and np.isfinite(adratio) else ("∞" if adratio==float("inf") else "N/A")
+
+    # Build sector diagnostics from the same score and classification rules already used.
+    sector_rows=[]
+    for ticker,row in chosen.iterrows():
+        sym=str(row.get("Ticker",ticker)).upper(); sec=SECTOR_MAP.get(sym,"Other / Belum Dipetakan")
+        sector_rows.append({"Ticker":sym,"Sector":sec,"Return20D":row.get("Return20D",np.nan),"Return60D":row.get("Return60D",np.nan),"AboveMA20":(float(row["_PX"])>float(row["MA20"])) if pd.notna(row.get("MA20")) and pd.notna(row.get("_PX")) else np.nan,"Volume":row.get("Volume",np.nan)})
+    sd=pd.DataFrame(sector_rows); sector_df=pd.DataFrame()
+    if not sd.empty:
+        sr=[]
+        for sec,g in sd.groupby("Sector"):
+            r20=pd.to_numeric(g["Return20D"],errors="coerce").dropna(); r60=pd.to_numeric(g["Return60D"],errors="coerce").dropna(); ma=g["AboveMA20"].dropna()
+            rs20=float(r20.median()) if len(r20) else np.nan; rs60=float(r60.median()) if len(r60) else np.nan; breadth=float(ma.mean()*100) if len(ma) else np.nan
+            relative=(rs20-ihsg_ret20) if ihsg_ret20 is not None and np.isfinite(rs20) else np.nan
+            score=(0.35*(relative if np.isfinite(relative) else 0)+0.25*(rs20 if np.isfinite(rs20) else 0)+0.20*(rs60 if np.isfinite(rs60) else 0)+0.20*((breadth-50)/5 if np.isfinite(breadth) else 0))
+            classification="Insufficient Data"
+            if len(r20)>=3 and len(ma)>=3: classification="Leading" if score>=5 and breadth>=55 else ("Improving" if score>0 else ("Lagging" if score<0 and breadth<45 else "Weakening"))
+            sr.append({"Sector":sec,"Stocks":len(g),"Return 20D %":round(rs20,2) if np.isfinite(rs20) else np.nan,"Return 60D %":round(rs60,2) if np.isfinite(rs60) else np.nan,"Relative Strength 20D":round(relative,2) if np.isfinite(relative) else np.nan,"Breadth Above MA20 %":round(breadth,1) if np.isfinite(breadth) else np.nan,"Rotation Score":round(score,2),"Classification":classification})
+        sector_df=pd.DataFrame(sr).sort_values("Rotation Score",ascending=False,na_position="last")
+
+
+    # Market Overview heatmap: individual stock tiles, based only on available snapshot changes.
+    st.markdown('<div class="mi-section">▦ Market Overview</div>',unsafe_allow_html=True)
+    with st.expander(f"Lihat Stock Performance Heatmap · hingga {min(60,len(chosen))} saham",expanded=False):
+        st.markdown("**Stock Performance Heatmap**")
+        chg_col=next((c for c in ["ChangePct","DailyChangePct","Change %","PctChange"] if c in chosen.columns),None)
+        if chg_col:
+            chosen["_MI_CHANGE"]=pd.to_numeric(chosen[chg_col],errors="coerce")
+        elif "PreviousClose" in chosen.columns:
+            prev_close=pd.to_numeric(chosen["PreviousClose"],errors="coerce")
+            chosen["_MI_CHANGE"]=(pd.to_numeric(chosen["_PX"],errors="coerce")/prev_close-1)*100
+        else:
+            chosen["_MI_CHANGE"]=np.nan
+        chosen["_MI_TICKER"]=[str(r.get("Ticker",idx)).upper() for idx,r in chosen.iterrows()]
+        heatmap_df=chosen.dropna(subset=["_MI_TICKER"]).sort_values("_MI_CHANGE",ascending=False,na_position="last").head(60)
+        if heatmap_df.empty:
+            st.info("Market Overview belum dapat ditampilkan karena data perubahan harga harian tidak tersedia.")
+        else:
+            tile_cols=st.columns(6)
+            for i,(_,hr) in enumerate(heatmap_df.iterrows()):
+                change=hr.get("_MI_CHANGE",np.nan)
+                if pd.isna(change): bg="#26374a"; fg="#d8e5f0"; change_txt="N/A"
+                elif change>0: bg="#124c3d" if change<3 else "#176b4d"; fg="#e8fff5"; change_txt=f"+{change:.2f}%"
+                elif change<0: bg="#5a2630" if change>-3 else "#7c2634"; fg="#fff0f1"; change_txt=f"{change:.2f}%"
+                else: bg="#344456"; fg="#e4edf5"; change_txt="0.00%"
+                with tile_cols[i%6]:
+                    st.markdown(f'<div style="background:{bg};border:1px solid rgba(180,210,235,.14);border-radius:8px;padding:8px 7px;margin-bottom:7px;min-height:58px;text-align:center"><div style="font-size:12px;font-weight:900;color:{fg}">{hr["_MI_TICKER"]}</div><div style="font-size:11px;font-weight:750;color:{fg};margin-top:3px">{change_txt}</div></div>',unsafe_allow_html=True)
+            st.caption(f"Heatmap menampilkan hingga {len(heatmap_df)} saham dari universe yang dipilih, diurutkan berdasarkan perubahan harga harian. Warna menunjukkan arah/perubahan harga; ukuran tile seragam karena kapitalisasi pasar belum tersedia secara konsisten.")
+
+    # Dashboard three-column composition inspired by the supplied reference.
+    left,center,right=st.columns([1.18,1.02,.82],gap="medium")
+    with left:
+        st.markdown('<div class="mi-section">◈ Market snapshot</div>',unsafe_allow_html=True)
+        for lab,val,note in [("IHSG INDEX",fmt(ihsg) if ihsg is not None else "N/A",f"Regime: {status_txt}"),("VALID STOCKS",f"{bs['n']:,}",f"{coverage:.1f}% of loaded snapshot")]:
+            st.markdown(f'<div class="mi-panel" style="margin-bottom:9px"><div class="mi-kicker">{lab}</div><div class="mi-value">{val}</div><div class="mi-note">{note}</div></div>',unsafe_allow_html=True)
+        st.markdown('<div class="mi-panel"><div class="mi-kicker">Market breadth distribution</div><div style="font-size:15px;font-weight:850;color:#f3f8ff;margin:4px 0">Price vs Moving Average</div></div>',unsafe_allow_html=True)
+        breadth_chart=pd.DataFrame({"Above MA (%)":[bs["ma20"] or 0,bs["ma50"] or 0,bs["ma200"] or 0]},index=["MA20","MA50","MA200"])
+        st.bar_chart(breadth_chart,color="#24c995",height=190)
+
+    with center:
+        st.markdown('<div class="mi-section">◉ Market strength</div>',unsafe_allow_html=True)
+        breadth_values=[x for x in [bs["ma20"],bs["ma50"],bs["ma200"]] if x is not None]
+        breadth_score=round(sum(breadth_values)/len(breadth_values)) if breadth_values else None
+        gauge_color="#19c98b" if breadth_score is not None and breadth_score>=60 else ("#f4b942" if breadth_score is not None and breadth_score>=40 else "#ef626f")
+        gauge_label="Broad participation" if breadth_score is not None and breadth_score>=60 else ("Mixed participation" if breadth_score is not None and breadth_score>=40 else "Narrow participation")
+        gauge_num=f"{breadth_score}" if breadth_score is not None else "N/A"
+        st.markdown(f"""<div class="mi-panel" style="text-align:center;margin-bottom:10px"><div class="mi-kicker">BREADTH STRENGTH SCORE · 0–100</div><div style="font-size:43px;line-height:1.2;font-weight:900;color:{gauge_color};margin-top:9px">{gauge_num}<span style="font-size:15px;color:#9db5ca"> / 100</span></div><div style="height:9px;background:#172f46;border-radius:20px;margin:12px 8px 8px;overflow:hidden"><div style="height:9px;width:{breadth_score or 0}%;background:{gauge_color};border-radius:20px"></div></div><div style="font-size:12px;color:#d7e7f5;font-weight:750">{gauge_label}</div><div class="mi-note" style="margin-top:6px">Rata-rata persentase saham di atas MA20, MA50, dan MA200 yang tersedia.</div></div>""",unsafe_allow_html=True)
+        st.markdown('<div class="mi-panel"><div class="mi-kicker">Sector leadership</div><div style="font-size:16px;font-weight:850;color:#f3f8ff;margin:4px 0 8px">Top sector categories</div></div>',unsafe_allow_html=True)
+        if not sector_df.empty:
+            top_sector=sector_df.head(5)
+            for _,r in top_sector.iterrows():
+                cls=str(r["Classification"]); c="#20c98a" if cls=="Leading" else ("#48a7ed" if cls=="Improving" else ("#e8ae46" if cls=="Weakening" else "#ed6874" if cls=="Lagging" else "#8799aa"))
+                scoretxt=f'{r["Rotation Score"]:+.2f}' if pd.notna(r["Rotation Score"]) else "N/A"
+                st.markdown(f'<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 10px;border-bottom:1px solid #193750;background:#0a2034"><div><b style="color:#eaf4ff;font-size:12px">{r["Sector"]}</b><div style="font-size:10px;color:#91abc3">{cls} · {int(r["Stocks"])} saham</div></div><b style="color:{c};font-size:14px">{scoretxt}</b></div>',unsafe_allow_html=True)
+                sector_name=str(r["Sector"])
+                sector_members=sd[sd["Sector"].astype(str).eq(sector_name)].copy().sort_values("Return20D",ascending=False,na_position="last")
+                with st.expander(f"Lihat {len(sector_members)} saham · {sector_name}",expanded=False):
+                    if sector_members.empty:
+                        st.caption("Daftar konstituen tidak tersedia pada snapshot ini.")
+                    else:
+                        member_table=sector_members.rename(columns={"Ticker":"Kode Saham","Return20D":"Return 20D (%)","Return60D":"Return 60D (%)","AboveMA20":"Di atas MA20","Volume":"Volume"})
+                        member_table["Di atas MA20"]=member_table["Di atas MA20"].map(lambda v:"Ya" if v is True or (pd.notna(v) and bool(v)) else ("Tidak" if pd.notna(v) else "N/A"))
+                        for numeric_col in ["Return 20D (%)","Return 60D (%)"]:
+                            member_table[numeric_col]=pd.to_numeric(member_table[numeric_col],errors="coerce").round(2)
+                        st.dataframe(member_table[["Kode Saham","Return 20D (%)","Return 60D (%)","Di atas MA20"]],use_container_width=True,hide_index=True)
+        else: st.info("Belum tersedia data sektor yang memadai.")
+        st.markdown('<div class="mi-panel" style="margin-top:12px"><div class="mi-kicker">Sector rotation map</div><div style="font-size:15px;font-weight:850;color:#f3f8ff;margin:4px 0">Leadership heatmap</div></div>',unsafe_allow_html=True)
+        if not sector_df.empty:
+            heat_cols=st.columns(2)
+            for i,(_,r) in enumerate(sector_df.iterrows()):
+                cls=str(r["Classification"]); bg="#123d35" if cls=="Leading" else ("#153653" if cls=="Improving" else ("#49351d" if cls=="Weakening" else "#451f2b" if cls=="Lagging" else "#26374a"))
+                with heat_cols[i%2]: st.markdown(f'<div class="mi-sector" style="background:{bg};margin-bottom:7px;min-height:70px"><div class="mi-sector-name">{r["Sector"]}</div><div class="mi-sector-val" style="font-size:15px">{r["Rotation Score"]:+.2f}</div><div class="mi-muted">{cls}</div></div>',unsafe_allow_html=True)
+
+    with right:
+        st.markdown('<div class="mi-section">▤ Executive brief</div>',unsafe_allow_html=True)
+        st.markdown(f'<div class="mi-panel"><div class="mi-kicker">MARKET REGIME</div><div class="mi-value" style="font-size:21px">{status_txt}</div><div class="mi-note">IHSG data date: {mi_meta.get("date","—")}</div><div class="mi-chip" style="margin-top:9px">Decision support · not BUY/SELL</div></div>',unsafe_allow_html=True)
+        st.markdown('<div class="mi-panel" style="margin-top:10px"><div class="mi-kicker">KEY MARKET INSIGHTS</div>',unsafe_allow_html=True)
+        if bs["up"]>bs["down"]: insight1="Jumlah saham naik lebih banyak daripada saham turun."
+        elif bs["up"]<bs["down"]: insight1="Jumlah saham turun lebih banyak daripada saham naik."
+        else: insight1="Jumlah saham naik dan turun relatif seimbang."
+        insight2=(f"Breadth MA20 berada di {bs['ma20']:.1f}%." if bs["ma20"] is not None else "Breadth MA20 belum tersedia.")
+        if not sector_df.empty and len(sector_df):
+            leader=sector_df.iloc[0]; insight3=f"Sektor dengan rotation score tertinggi: {leader['Sector']} ({leader['Classification']})."
+        else: insight3="Belum ada sektor yang dapat diperingkatkan."
+        for dot,txt in [("#f4c542",insight1),("#f07836",insight2),("#e75c70",insight3)]:
+            st.markdown(f'<div style="display:flex;gap:8px;padding:9px 0;border-bottom:1px solid #1a3850;font-size:11px;color:#d5e4f1"><span style="color:{dot};font-size:17px">●</span>{txt}</div>',unsafe_allow_html=True)
+        st.markdown('</div>',unsafe_allow_html=True)
+        st.markdown('<div class="mi-panel" style="margin-top:10px"><div class="mi-kicker">DATA QUALITY & COVERAGE</div>',unsafe_allow_html=True)
+        for label,value in [("Source",meta.get("data_source","Unknown")),("Snapshot",meta.get("scan_type","Unknown")),("Stock date",ddate),("Valid rows",f"{len(valid)} / {len(dmi)}")]:
+            st.markdown(f'<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #193750;font-size:10px;color:#9db5ca"><span>{label}</span><b style="color:#edf6ff;text-align:right">{value}</b></div>',unsafe_allow_html=True)
+        st.markdown('</div>',unsafe_allow_html=True)
+        st.markdown('<div class="mi-panel" style="margin-top:10px"><div class="mi-kicker">EXECUTIVE NOTE</div><div style="font-size:11px;line-height:1.55;color:#c8d9e8;margin-top:8px">Market Intelligence adalah lapisan konteks. Skor breadth merupakan rata-rata metrik MA yang tersedia, bukan probabilitas profit. Rotation Score bersifat diagnostik awal dan tidak mengubah ranking atau Risk Gate.</div></div>',unsafe_allow_html=True)
+
+    with st.expander("Buka tabel detail Sector Rotation",expanded=False):
+        if not sector_df.empty: st.dataframe(sector_df,use_container_width=True,hide_index=True)
+    st.caption(f"Universe: {breadth_scope} · A/D Ratio: {adtxt} · Coverage terhadap snapshot valid: {coverage:.1f}% · Data date: {ddate}")
+    st.info("Market Intelligence merupakan lapisan analisis tambahan. Ranking, formula, Entry/SL/TP, Risk Gate, Paper Trading, dan Scan 600 manual tidak diubah. Core 150 dipilih dari snapshot yang tersedia; menu ini tidak menjalankan scan baru.")
+    st.stop()
 
 # =========================================================
 # SPECIAL MENUS
@@ -2705,210 +2905,247 @@ if mode in ["📊 Dashboard","🏆 Top 3 Actionable","🟩 Top 10 Opportunity","
 # UNIFIED ONE-SCAN VIEW — DAILY + WEEKLY + CHART
 # =========================================================
 if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
-    with st.expander("📊 Dashboard Analitik & Risk Monitor · klik untuk membuka", expanded=False):
-        header("ANAK HASIAN · PROFESSIONAL TRADING TERMINAL","Dashboard analitik dan pemantauan sinyal · Mode Auto Signal · Eksekusi transaksi tetap manual melalui broker.")
-        # Dashboard analytics are presentation-only and read the existing paper ledger.
-        # No ranking, indicator, signal, risk-gate, or order rules are modified here.
-        ledger_ui=load_paper_ledger()
-        full_ui=active.get("full",pd.DataFrame()) if isinstance(active,dict) else pd.DataFrame()
-        mark_ui={}
-        if isinstance(full_ui,pd.DataFrame) and not full_ui.empty and "Ticker" in full_ui.columns:
-            price_col="Close" if "Close" in full_ui.columns else ("CurrentPrice" if "CurrentPrice" in full_ui.columns else None)
-            if price_col:
-                mark_ui={str(rr.get("Ticker","" )).upper():float(rr.get(price_col)) for _,rr in full_ui.iterrows() if pd.notna(rr.get(price_col)) and float(rr.get(price_col) or 0)>0}
-        cash_ui,mv_ui,unreal_ui,equity_ui=paper_cash_and_equity(ledger_ui,mark_ui)
-        closed_ui=ledger_ui.get("closed_trades",[])
-        wins_ui=sum(1 for tr in closed_ui if float(tr.get("net_pnl",0) or 0)>0)
-        winrate_ui=(wins_ui/len(closed_ui)*100) if closed_ui else None
-        total_return_ui=(equity_ui/float(ledger_ui.get("initial_capital",PAPER_INITIAL_CAPITAL))-1)*100 if ledger_ui.get("initial_capital") else 0.0
-        # Closed-trade equity series is factual; no synthetic Sharpe or historical marks are invented.
-        eq_points=[float(ledger_ui.get("initial_capital",PAPER_INITIAL_CAPITAL))]
-        running_ui=eq_points[0]
-        for tr in closed_ui:
-            running_ui+=float(tr.get("net_pnl",0) or 0); eq_points.append(running_ui)
-        peak_ui=eq_points[0]; maxdd_ui=0.0
-        for val_ui in eq_points:
-            peak_ui=max(peak_ui,val_ui)
-            if peak_ui>0: maxdd_ui=min(maxdd_ui,(val_ui/peak_ui-1)*100)
-        k1,k2,k3,k4=st.columns(4)
-        with k1: st.markdown(f'<div class="dashboard-kpi"><div class="dashboard-kpi-label">Paper Equity</div><div class="dashboard-kpi-value">{fmt(equity_ui)}</div><div class="dashboard-kpi-note">Modal virtual Rp25 juta</div></div>',unsafe_allow_html=True)
-        with k2: st.markdown(f'<div class="dashboard-kpi"><div class="dashboard-kpi-label">Total Return</div><div class="dashboard-kpi-value {"green" if total_return_ui>=0 else "red"}">{total_return_ui:+.2f}%</div><div class="dashboard-kpi-note">Termasuk unrealized P/L estimasi</div></div>',unsafe_allow_html=True)
-        with k3: st.markdown(f'<div class="dashboard-kpi"><div class="dashboard-kpi-label">Win Rate</div><div class="dashboard-kpi-value">{f"{winrate_ui:.1f}%" if winrate_ui is not None else "—"}</div><div class="dashboard-kpi-note">Berdasarkan transaksi paper tertutup</div></div>',unsafe_allow_html=True)
-        with k4: st.markdown(f'<div class="dashboard-kpi"><div class="dashboard-kpi-label">Max Drawdown</div><div class="dashboard-kpi-value red">{maxdd_ui:.2f}%</div><div class="dashboard-kpi-note">Kurva realized trade, bukan intraday</div></div>',unsafe_allow_html=True)
-        # V11.29.2: Paper Portfolio chart/positions panels hidden from dashboard to save space.
-        # Paper ledger, entry/exit recording, P/L calculations and risk controls remain intact.
-        ctl1,ctl2,ctl3=st.columns(3)
-        with ctl1:
-            st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">STRATEGY MONITOR</div><div class="stat-row"><span>Daily Trading</span><b>Auto Signal</b></div><div class="stat-row"><span>Swing Mingguan</span><b>Auto Signal</b></div><div class="stat-row"><span>Universe</span><b>150 saham</b></div></div>',unsafe_allow_html=True)
-        with ctl2:
-            st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">RISK CONTROLS</div><div class="stat-row"><span>Risiko / transaksi</span><b>0,5% · Rp125.000</b></div><div class="stat-row"><span>Batas rugi harian</span><b>1,5% · Rp375.000</b></div><div class="stat-row"><span>Batas rugi mingguan</span><b>3,0% · Rp750.000</b></div></div>',unsafe_allow_html=True)
-        with ctl3:
-            st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">SYSTEM STATUS</div><div class="stat-row"><span>Broker acuan</span><b>BIONS · Manual</b></div><div class="stat-row"><span>Paper ledger</span><b>Local</b></div><div class="stat-row"><span>Scan 600</span><b>Available</b></div></div>',unsafe_allow_html=True)
-    st.markdown('<div class="dashboard-divider"></div><div class="dashboard-chip">MARKET & SIGNAL WATCHLIST</div>',unsafe_allow_html=True)
-    header("🏠 Satu Tampilan","Kandidat Daily Trading dan Swing Mingguan · seluruh formulasi dan ketentuan screening tetap sama.")
-    if active is None or not isinstance(active, dict) or active.get("full") is None or active["full"].empty:
-        st.info("Belum ada hasil scan. Tekan tombol **🔄 Scan 600 Saham / Update EOD** di sidebar untuk memulai.")
+    st.markdown("""
+    <style>
+    .ah-home{background:linear-gradient(110deg,#071521,#0b2940 62%,#104b70);border:1px solid #245477;border-radius:17px;padding:18px 20px;margin:2px 0 13px}
+    .ah-home .eyebrow{font-size:10px;letter-spacing:1.5px;color:#80caff;font-weight:850}
+    .ah-home .headline{font-size:25px;color:#f3f8ff;font-weight:900;margin:3px 0}
+    .ah-home .sub{font-size:11px;color:#b4cce0}
+    .ah-panel{background:linear-gradient(145deg,#0b1e2e,#0a1927);border:1px solid #203d54;border-radius:13px;padding:12px 13px;height:100%}
+    .ah-label{font-size:9px;letter-spacing:1px;color:#89a8c1;font-weight:850;text-transform:uppercase}
+    .ah-big{font-size:23px;font-weight:900;color:#f5f9ff;margin:3px 0}
+    .ah-small{font-size:10px;color:#91abc0}
+    .ah-section{font-size:14px;font-weight:900;color:#eaf4ff;margin:14px 0 7px;letter-spacing:.35px}
+    .ah-tile{background:#102b40;border:1px solid #244a65;border-radius:9px;padding:8px 9px;margin-bottom:6px}
+    .ah-ticker{font-size:12px;font-weight:900;color:#f4f8ff}
+    .ah-meta{font-size:9px;color:#9eb8cc;margin-top:2px}
+    .ah-price{font-size:15px;font-weight:900;color:#f4f8ff}
+    .ah-pill{display:inline-block;padding:3px 7px;border-radius:20px;background:#123d56;color:#9edcff;font-size:9px;font-weight:850}
+    div[data-testid="stMetric"]{background:#0b2133;border:1px solid #24465e;border-radius:9px;padding:7px 9px}
+    </style>
+    <div class="ah-home">
+      <div class="eyebrow">ANAK HASIAN · PROFESSIONAL TRADING TERMINAL</div>
+      <div class="headline">Market Overview & Trading Intelligence</div>
+      <div class="sub">IHSG trend & MA overlay · market breadth · sector leadership · Top 10 Daily & Swing dengan kartu dan grafik lengkap</div>
+    </div>
+    """,unsafe_allow_html=True)
+
+    full_home=active.get("full",pd.DataFrame()) if isinstance(active,dict) else pd.DataFrame()
+    if full_home is None: full_home=pd.DataFrame()
+    valid_home=full_home.copy()
+    if not valid_home.empty:
+        px_home="CurrentPrice" if "CurrentPrice" in valid_home.columns else ("Close" if "Close" in valid_home.columns else None)
+        if px_home:
+            valid_home["_PX"]=pd.to_numeric(valid_home[px_home],errors="coerce")
+            valid_home=valid_home[valid_home["_PX"].gt(0)].copy()
+        else: valid_home=pd.DataFrame()
+
+    # Market overview data uses the currently loaded snapshot only; it never starts a new scan.
+    chg_col_home=next((c for c in ["ChangePct","DailyChangePct","Change %","PctChange"] if c in valid_home.columns),None)
+    if chg_col_home:
+        valid_home["_CHG"]=pd.to_numeric(valid_home[chg_col_home],errors="coerce")
+    elif "PreviousClose" in valid_home.columns and not valid_home.empty:
+        valid_home["_CHG"]=(valid_home["_PX"]/pd.to_numeric(valid_home["PreviousClose"],errors="coerce")-1)*100
     else:
-        daily_view=daily_table(active["full"])
-        weekly_view=weekly_candidates(focus)
-        left,right=st.columns(2, gap="large")
-        with left:
-            st.markdown('<div class="simple-section-title">⚡ TRADING HARIAN · TOP 10 CONSTRUCTIVE WATCHLIST</div><div class="simple-note">Kartu utama hanya konstruktif/netral. Bearish dan blocked dipisahkan; WATCH bukan sinyal buy dan seluruh eksekusi wajib lolos gate.</div>',unsafe_allow_html=True)
-            # Main cards show constructive/neutral discovery candidates only.
-            pool_col=daily_view.get("DailyPool",pd.Series("NEUTRAL REVIEW",index=daily_view.index)).astype(str)
-            constructive=daily_view.loc[pool_col.isin(["EXECUTION-QUALIFIED","CONSTRUCTIVE / WAIT","NEUTRAL REVIEW"])].copy()
-            bearish=daily_view.loc[pool_col.eq("BEARISH / INVALIDATION")].copy()
-            blocked=daily_view.loc[pool_col.eq("BLOCKED / DATA-RISK")].copy()
-            st.caption(f"{len(constructive)} kandidat konstruktif/netral · {len(bearish)} bearish/review · {len(blocked)} blocked")
-            if constructive.empty:
-                st.info("Belum ada kandidat konstruktif yang memenuhi screening. Tidak ada kartu peluang utama yang dipaksakan.")
-            else:
-                st.caption(f"Tampilkan hingga {min(10,len(constructive))} kandidat konstruktif/netral")
-                cards=[]
-                for i,(_,r) in enumerate(constructive.head(10).iterrows(),1):
-                    cr=r.to_dict(); cr["Status"]=r.get("DailyDisposition",r.get("Status","WATCH")); cards.append(_simple_card(cr,i))
-                st.markdown('<div class="simple-grid-cards">'+''.join(cards)+'</div>',unsafe_allow_html=True)
-                # Inline chart previews for all six highest-ranked Daily candidates, in a compact 2-column grid.
-                st.markdown('<div class="simple-section-title" style="margin-top:14px">📈 GRAFIK LANGSUNG · DAILY TRADING · RANK 1–10</div><div class="simple-note">Sepuluh grafik TradingView ditampilkan langsung dalam susunan dua kolom. Timeframe harian; gunakan sebagai alat konfirmasi, bukan sinyal beli otomatis.</div>',unsafe_allow_html=True)
-                daily_chart_rows=list(constructive.head(10).iterrows())
-                for chart_idx in range(0,len(daily_chart_rows),2):
-                    chart_cols=st.columns(2,gap="small")
-                    for chart_offset,(chart_col,(chart_index,chart_row)) in enumerate(zip(chart_cols,daily_chart_rows[chart_idx:chart_idx+2])):
-                        chart_rank=chart_idx + chart_offset + 1
-                        chart_symbol=str(chart_row.get("Ticker",""))
-                        with chart_col:
-                            if chart_symbol:
-                                st.markdown(f"**#{chart_rank} · {chart_symbol}**")
-                                tradingview_chart(chart_symbol,interval="D",height=300,theme="dark")
-            if not bearish.empty:
-                with st.expander(f"⚠️ Bearish / Invalidation Review ({len(bearish)} saham)"):
-                    show_table(bearish,[c for c in ["DailyRank","Ticker","CurrentPrice","DailyDisposition","DailyRankReason","DailyScore","IntradayDataQuality","PriceActionBias","Structure","BreakoutQuality","PAWarnings","RSI","VolumeRatio","Entry","SL","TP1","RR"] if c in bearish.columns],"Bearish / invalidation review")
-            if not blocked.empty:
-                with st.expander(f"⛔ Blocked — Data/Risk ({len(blocked)} saham)"):
-                    show_table(blocked,[c for c in ["DailyRank","Ticker","CurrentPrice","DailyDisposition","DailyRankReason","DailyDataGate","IntradayDataQuality","IntradayDataAgeMin","LiveActionStatus","LiveActionReason","PAWarnings"] if c in blocked.columns],"Blocked data/risk")
-            with st.expander(f"📋 Audit seluruh hasil Trading Harian ({len(daily_view)} saham)"):
-                show_table(daily_view,[c for c in ["DailyRank","DailyRankTier","DailyPool","Ticker","CurrentPrice","Setup","Status","DailyDisposition","DailyRankReason","DailyScore","DailyDataGate","IntradayDataQuality","IntradayDataAgeMin","LiveActionStatus","LiveActionReason","RSI","MA20","MA50","VolumeRatio","CandlePattern","PriceActionBias","Structure","BreakoutQuality","PAWarnings","Entry","SL","TP1","RR"] if c in daily_view.columns],"Audit semua kandidat harian")
-        with right:
-            st.markdown('<div class="simple-section-title">📅 SWING MINGGUAN · TOP 10 WATCHLIST</div><div class="simple-note">Ranking weekly konstruktif diprioritaskan; kandidat bearish/invalidation dipisahkan pada ranking tier berikutnya. Ini bukan sinyal buy.</div>',unsafe_allow_html=True)
-            if weekly_view.empty:
-                st.info("Belum ada kandidat swing. Jalankan scan dan pastikan baseline Top 50 tersedia.")
-            else:
-                st.caption(f"{len(weekly_view)} kandidat tersedia · tampilkan 10 utama")
-                weekly_cards=[]
-                for i,(_,wr) in enumerate(weekly_view.head(10).iterrows(),1):
-                    cr=wr.to_dict(); cr.update({"CurrentPrice":wr.get("Close",np.nan),"Setup":wr.get("WeeklySetup","—"),"Status":wr.get("WeeklyStatus","WAIT"),"RSI":wr.get("WeeklyRSI",np.nan),"MA20":wr.get("WeeklyMA20",np.nan),"MA50":wr.get("WeeklyMA50",np.nan),"MA200":wr.get("WeeklyMA200",np.nan),"Entry":wr.get("WeeklyEntry",np.nan),"SL":wr.get("WeeklySL",np.nan),"TP1":wr.get("WeeklyTP1",np.nan),"RR":wr.get("WeeklyRR",np.nan)})
-                    weekly_cards.append(_simple_card(cr,i))
-                st.markdown('<div class="simple-grid-cards">'+''.join(weekly_cards)+'</div>',unsafe_allow_html=True)
-                # Inline chart previews for all six highest-ranked Swing candidates, in a compact 2-column grid.
-                st.markdown('<div class="simple-section-title" style="margin-top:14px">📈 GRAFIK LANGSUNG · SWING MINGGUAN · RANK 1–10</div><div class="simple-note">Sepuluh grafik TradingView ditampilkan langsung dalam susunan dua kolom. Timeframe mingguan untuk membaca tren menengah; bukan instruksi BUY.</div>',unsafe_allow_html=True)
-                weekly_chart_rows=list(weekly_view.head(10).iterrows())
-                for chart_idx in range(0,len(weekly_chart_rows),2):
-                    chart_cols=st.columns(2,gap="small")
-                    for chart_offset,(chart_col,(chart_index,chart_row)) in enumerate(zip(chart_cols,weekly_chart_rows[chart_idx:chart_idx+2])):
-                        chart_rank=chart_idx + chart_offset + 1
-                        chart_symbol=str(chart_row.get("Ticker",""))
-                        with chart_col:
-                            if chart_symbol:
-                                st.markdown(f"**#{chart_rank} · {chart_symbol}**")
-                                tradingview_chart(chart_symbol,interval="W",height=300,theme="dark")
-                with st.expander(f"📋 Daftar lengkap Swing Mingguan ({len(weekly_view)} saham)"):
-                    show_table(weekly_view,[c for c in ["SwingRank","SwingRankTier","Ticker","WeeklySetup","WeeklyStatus","WeeklyRankReason","SwingScore","WeeklyCandlePattern","WeeklyPriceActionBias","WeeklyStructure","WeeklyBreakoutQuality","WeeklyPAWarnings","WeeklyRSI","WeeklyMA20","WeeklyMA50","WeeklyMA200","WeeklyEntry","WeeklySL","WeeklyTP1","WeeklyTP2","WeeklyRR","DailySetup","DailyPriceActionBias","DailyCandlePattern","DailyStructure","DailyPAWarnings","DailyRR","Close"] if c in weekly_view.columns],"Semua kandidat swing")
-        st.divider()
-        st.markdown('<div class="simple-section-title">🌙 OVERNIGHT TRADING · BELI SORE, JUAL PAGI</div>',unsafe_allow_html=True)
-        st.markdown('<div class="simple-note">Shortlist berbasis tren, momentum, volume, dan R/R. Ini kandidat untuk ditinjau, bukan sinyal beli otomatis. Konfirmasi ulang saat pembukaan sesi berikutnya wajib dilakukan.</div>',unsafe_allow_html=True)
-        overnight_view=overnight_candidates(active["full"])
-        if overnight_view.empty:
-            st.info("Belum ada kandidat overnight yang memenuhi filter. Jangan melonggarkan filter hanya untuk memunculkan saham.")
-        else:
-            st.caption(f"{len(overnight_view)} kandidat tersedia · tampilkan 6 utama")
-            overnight_cards=[]
-            for i,(_,orr) in enumerate(overnight_view.head(6).iterrows(),1):
-                cr=orr.to_dict()
-                cr["Status"]=orr.get("OvernightStatus","WATCH · KONFIRMASI PAGI")
-                overnight_cards.append(_simple_card(cr,i))
-            st.markdown('<div class="simple-grid-cards">'+''.join(overnight_cards)+'</div>',unsafe_allow_html=True)
-            with st.expander(f"📋 Daftar lengkap Overnight ({len(overnight_view)} saham)"):
-                show_table(overnight_view,[c for c in ["Ticker","OvernightStatus","OvernightScore","Setup","Close","RSI","MA20","MA50","VolumeRatio","Entry","SL","TP1","RR","OvernightNote"] if c in overnight_view.columns],"Kandidat Overnight Trading")
-        st.caption("Aturan overnight: hindari mengejar harga jika pembukaan gap-up jauh di atas entry; jika gap-down menembus batas risiko, evaluasi keluar sesuai rencana. Stop Loss tidak menjamin harga eksekusi saat gap.")
-        st.divider()
-        st.markdown('<div class="simple-section-title">🎯 LAPISAN RANKING</div>',unsafe_allow_html=True)
-        with st.expander("🏆 Top 3 Actionable"):
-            show_top3_cards(action,m)
-        with st.expander("🟩 Top 10 Opportunity"):
-            show_top10(opp,m)
-        with st.expander("🟨 Top 50 Focus"):
-            show_top50(focus)
-        with st.expander("🟦 Top 150 Watch Pool"):
-            show_top150(enrich)
-        st.divider()
-        st.markdown('<div class="simple-section-title">📈 GRAFIK SAHAM</div>',unsafe_allow_html=True)
-        available=sorted(set((daily_view.Ticker.astype(str).tolist() if not daily_view.empty else [])+(weekly_view.Ticker.astype(str).tolist() if not weekly_view.empty else [])))
-        if available:
-            c1,c2,c3=st.columns([2,1,1])
-            with c1: chart_ticker=st.selectbox("Pilih saham",available,key="unified_chart_ticker")
-            with c2: chart_period=st.selectbox("Periode grafik",["1D","1W"],format_func=lambda x:"Harian" if x=="1D" else "Mingguan",key="unified_chart_period")
-            with c3: st.write(""); st.link_button("📊 Buka Grafik TradingView ↗",tv_link(chart_ticker,chart_period),use_container_width=True)
-            st.caption("Grafik lengkap dibuka di TradingView agar tampilan ANAK HASIAN tetap ringan. Gunakan MA20/50/200, RSI, MACD, Bollinger Bands dan Volume untuk konfirmasi.")
-        else:
-            st.info("Grafik tersedia setelah hasil scan memuat kandidat saham.")
-    st.caption("Catatan: Top 6 adalah kandidat prioritas, bukan instruksi BUY. Periksa status READY, Risk Gate, Entry, Stop Loss, R/R, dan kondisi pasar sebelum transaksi.")
+        valid_home["_CHG"]=np.nan
+    adv_home=int((valid_home["_CHG"]>0).sum()) if not valid_home.empty else 0
+    dec_home=int((valid_home["_CHG"]<0).sum()) if not valid_home.empty else 0
+    flat_home=int((valid_home["_CHG"]==0).sum()) if not valid_home.empty else 0
+    above20_home=None
+    if not valid_home.empty and "MA20" in valid_home.columns:
+        ma20_home=pd.to_numeric(valid_home["MA20"],errors="coerce")
+        ok20=valid_home["_PX"].notna() & ma20_home.notna()
+        if ok20.any(): above20_home=round(float((valid_home.loc[ok20,"_PX"]>ma20_home[ok20]).mean()*100),1)
 
-# =========================================================
-# QUANTITATIVE INTELLIGENCE · CLOSED PAPER TRADE STATISTICS
-# =========================================================
-if mode == "📐 Quantitative Intelligence":
-    header("📐 QUANTITATIVE INTELLIGENCE", "Statistical performance analytics · seluruh metrik dihitung dari paper trade yang benar-benar tercatat.")
-    ledger_q=load_paper_ledger(); q=paper_quant_metrics(ledger_q)
-    st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">QUANTITATIVE PERFORMANCE SNAPSHOT</div><div class="dashboard-subtitle">Sumber: closed paper trades · net P/L setelah estimasi biaya · bukan backtest dan bukan data broker live.</div>',unsafe_allow_html=True)
-    def qfmt(v, suffix=""):
-        return "—" if v is None or not np.isfinite(v) else f"{v:,.2f}{suffix}"
-    qitems=[("CLOSED TRADES",str(q["trades"]),"Jumlah transaksi paper tertutup"),("WIN RATE",qfmt(q["win_rate"],"%"),"Pemenang / seluruh transaksi"),("PROFIT FACTOR",("∞" if q["profit_factor"]==float("inf") else qfmt(q["profit_factor"])),"Gross profit / gross loss"),("EXPECTANCY",fmt(q["expectancy"]) if q["expectancy"] is not None else "—","Rata-rata net P/L per trade"),("AVERAGE WIN",fmt(q["avg_win"]) if q["avg_win"] is not None else "—","Rata-rata transaksi untung"),("AVERAGE LOSS",fmt(q["avg_loss"]) if q["avg_loss"] is not None else "—","Besaran rata-rata transaksi rugi"),("PAYOFF RATIO",qfmt(q["payoff"]),"Average win / average loss"),("MAX DRAWDOWN",qfmt(q["max_drawdown"],"%"),"Trade-sequence realized equity")]
-    st.markdown('<div class="quant-grid">'+''.join(f'<div class="quant-card"><div class="quant-label">{a}</div><div class="quant-value">{b}</div><div class="quant-note">{c}</div></div>' for a,b,c in qitems)+'</div>',unsafe_allow_html=True)
-    st.markdown('</div>',unsafe_allow_html=True)
-    if q["trades"]<10:
-        st.info(f"Sampel saat ini {q['trades']} closed trade. Statistik masih bersifat deskriptif awal; hindari menarik kesimpulan performa sampai sampel lebih memadai.")
-    curve_col,dist_col=st.columns([1.5,1],gap="large")
-    with curve_col:
-        st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">REALIZED EQUITY CURVE</div><div class="dashboard-subtitle">Urutan transaksi ditutup · tidak memasukkan mark-to-market historis posisi terbuka.</div>',unsafe_allow_html=True)
-        st.line_chart(pd.DataFrame({"Equity":q["curve"]},index=["Initial"]+[f"Trade {i}" for i in range(1,len(q["curve"]))]),height=260,use_container_width=True)
-        st.markdown('</div>',unsafe_allow_html=True)
-    with dist_col:
-        st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">TRADE OUTCOME</div>',unsafe_allow_html=True)
-        outcome=pd.DataFrame({"Jumlah": [q["wins"],q["losses"],q["trades"]-q["wins"]-q["losses"]]},index=["Win","Loss","Breakeven"])
-        st.bar_chart(outcome,height=260,use_container_width=True)
-        st.markdown('</div>',unsafe_allow_html=True)
-    a,b=st.columns(2,gap="large")
-    with a:
-        st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">MONTHLY REALIZED P/L</div>',unsafe_allow_html=True)
-        if q["monthly"]: st.bar_chart(pd.DataFrame({"Net P/L":q["monthly"]}).sort_index(),height=220,use_container_width=True)
-        else: st.caption("Belum tersedia data tanggal penutupan transaksi yang cukup untuk agregasi bulanan.")
-        st.markdown('</div>',unsafe_allow_html=True)
-    with b:
-        st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">TRADE CONSISTENCY</div>',unsafe_allow_html=True)
-        for lab,val in [("Best trade",fmt(q["best"]) if q["best"] is not None else "—"),("Worst trade",fmt(q["worst"]) if q["worst"] is not None else "—"),("Longest win streak",str(q["max_win_streak"])),("Longest loss streak",str(q["max_loss_streak"]))]:
-            st.markdown(f'<div class="stat-row"><span>{lab}</span><b>{val}</b></div>',unsafe_allow_html=True)
-        st.markdown('</div>',unsafe_allow_html=True)
-    st.markdown("#### Definisi dan batas statistik")
-    st.markdown("""- **Profit Factor** = total net profit dari trade menang dibagi nilai absolut total net loss.
-- **Expectancy** = rata-rata net P/L per transaksi tertutup.
-- **Payoff Ratio** = rata-rata kemenangan dibagi rata-rata kerugian absolut.
-- **Maximum Drawdown** dihitung dari urutan equity setelah transaksi ditutup.
-- Sharpe, Sortino, volatilitas harian, korelasi portofolio, dan probabilitas prediktif belum ditampilkan karena belum ada deret return harian/mark-to-market dan dataset out-of-sample yang memadai. Tidak ada angka yang diestimasi atau dibuat-buat.""")
-    st.caption("V11.29 Quantitative Intelligence hanya menambah analitik dan presentasi. Formula ranking, sinyal, klasifikasi, Risk Gate, Entry/SL/TP, dan aturan eksekusi V11.28 tidak diubah.")
+    # Top-level market infographic: index chart, breadth and regime share one visual row.
+    market_cols=st.columns([1.45,1.0,1.0],gap="small")
+    with market_cols[0]:
 
-# =========================================================
-# DASHBOARD / OLD MENUS
-# =========================================================
-if mode=="📊 Dashboard":
-    header("Dashboard","Ringkasan sederhana: market, Top 3, teknikal dan fundamental.")
-    baseline, baseline_source = morning_baseline(period, 600, min_rr, max_stop_pct)
-    eod_action=baseline.get("top3",pd.DataFrame()) if baseline else pd.DataFrame()
-    eod_meta=baseline.get("meta",{}) if baseline else {}
-    mr=morning_data_readiness(baseline,int(eod_meta.get("universe",600) or 600)) if baseline else {"Ready":False,"Level":"NO SNAPSHOT","Reason":"Belum ada EOD baseline yang tervalidasi"}
-    display_action=eod_action if mr.get("Ready") else pd.DataFrame()
-    dashboard_summary(active,m,display_action,opp,focus,enrich,ihsg,ih20,ih50,regime)
-    if baseline: st.caption(f"EOD baseline: {baseline_source} · {eod_meta.get('timestamp',eod_meta.get('recovered_at','—'))}")
-    if not mr.get("Ready"): st.warning(f"Morning baseline belum siap: {mr.get('Reason','EOD belum valid')}")
+        try:
+            ihdf_home,_ihsrc_home=fetch_jkse_eod(None)
+            if ihdf_home is not None and not ihdf_home.empty and all(k in ihdf_home.columns for k in ["Open","High","Low","Close"]):
+                chart_home=ihdf_home[["Open","High","Low","Close"] + (["Volume"] if "Volume" in ihdf_home.columns else [])].copy()
+                for col_home in ["Open","High","Low","Close"]:
+                    chart_home[col_home]=pd.to_numeric(chart_home[col_home],errors="coerce")
+                chart_home=chart_home.dropna(subset=["Open","High","Low","Close"]).sort_index()
+                # Bollinger Bands (20-period SMA +/- 2 standard deviations)
+                chart_home["BB_MID"]=chart_home["Close"].rolling(20,min_periods=20).mean()
+                bb_std_home=chart_home["Close"].rolling(20,min_periods=20).std(ddof=0)
+                chart_home["BB_UPPER"]=chart_home["BB_MID"]+(2.0*bb_std_home)
+                chart_home["BB_LOWER"]=chart_home["BB_MID"]-(2.0*bb_std_home)
+                period_map_home={"1W":7,"1M":30,"3M":90,"YTD":None,"1Y":365,"3Y":1095,"5Y":1825,"10Y":3650}
+                period_home=st.radio("Periode grafik IHSG",list(period_map_home.keys()),index=0,horizontal=True,key="home_ihsg_period",label_visibility="collapsed")
+                days_home=period_map_home[period_home]
+                if days_home is not None:
+                    visible_home=chart_home.tail(days_home)
+                else:
+                    visible_home=chart_home[pd.to_datetime(chart_home.index).year == pd.Timestamp.now().year]
+                if visible_home.empty:
+                    visible_home=chart_home.tail(7)
+                latest_home=visible_home.iloc[-1]
+                prev_home=visible_home.iloc[-2] if len(visible_home)>1 else latest_home
+                delta_home=(float(latest_home["Close"])/float(prev_home["Close"])-1)*100 if float(prev_home["Close"]) else 0
+                period_delta_home=(float(visible_home["Close"].iloc[-1])/float(visible_home["Close"].iloc[0])-1)*100 if float(visible_home["Close"].iloc[0]) else 0
+                latest_date_home=pd.Timestamp(visible_home.index[-1]).strftime("%d %b %Y")
+                volume_home=latest_home.get("Volume",np.nan)
+                delta_color_home="#ef5350" if delta_home<0 else "#00a878"
+                delta_icon_home="▼" if delta_home<0 else "▲"
+                header_html_home=(
+                    '<div class="ah-panel" style="margin-bottom:7px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
+                    '<div><div class="ah-label">IHSG · COMPOSITE INDEX</div>'
+                    f'<div class="ah-big">{float(latest_home["Close"]):,.2f}</div>'
+                    f'<div style="color:{delta_color_home};font-size:13px;font-weight:850">{delta_icon_home} {delta_home:+.2f}% · {period_home} {period_delta_home:+.2f}%</div></div>'
+                    f'<div style="text-align:right"><div class="ah-small">DATA TERAKHIR</div><div style="font-size:12px;font-weight:800;color:#eaf4ff">{latest_date_home}</div>'
+                    f'<div class="ah-small">Sumber: {_ihsrc_home}</div></div></div></div>'
+                )
+                st.markdown(header_html_home,unsafe_allow_html=True)
+                import plotly.graph_objects as go
+                fig_home=go.Figure()
+                # Upper/lower envelope with a subtle fill; center line is the 20-period SMA.
+                fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_UPPER"],mode="lines",line=dict(color="rgba(66,165,245,.85)",width=1),name="BB Upper"))
+                fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_LOWER"],mode="lines",line=dict(color="rgba(66,165,245,.85)",width=1),fill="tonexty",fillcolor="rgba(66,165,245,.10)",name="BB Lower"))
+                fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_MID"],mode="lines",line=dict(color="#f5c451",width=1,dash="dot"),name="BB Basis (SMA20)"))
+                fig_home.add_trace(go.Candlestick(
+                    x=visible_home.index,open=visible_home["Open"],high=visible_home["High"],
+                    low=visible_home["Low"],close=visible_home["Close"],
+                    increasing_line_color="#00a878",increasing_fillcolor="#00a878",
+                    decreasing_line_color="#ef5350",decreasing_fillcolor="#ef5350",name="IHSG"
+                ))
+                fig_home.update_layout(height=330,margin=dict(l=5,r=12,t=8,b=5),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",font=dict(color="#91a8bb",size=10),xaxis_rangeslider_visible=False,showlegend=True,legend=dict(orientation="h",yanchor="bottom",y=1.01,xanchor="left",x=0,font=dict(size=9)))
+                fig_home.update_xaxes(showgrid=False,zeroline=False)
+                fig_home.update_yaxes(side="right",gridcolor="rgba(145,168,187,.14)",zeroline=False,tickformat=",.0f")
+                st.plotly_chart(fig_home,use_container_width=True,config={"displayModeBar":False,"scrollZoom":True})
+                st.caption("Bollinger Bands: periode 20, deviasi 2σ. Garis tengah = SMA20; pita atas/bawah membantu membaca volatilitas dan posisi harga relatif terhadap rentang statistik.")
+                ohlc_home=st.columns(5)
+                for col_box_home,(label_home,value_home) in zip(ohlc_home,[("O",latest_home["Open"]),("H",latest_home["High"]),("L",latest_home["Low"]),("C",latest_home["Close"]),("VOL",volume_home)]):
+                    with col_box_home:
+                        value_text_home=f"{float(value_home):,.0f}" if pd.notna(value_home) else "N/A"
+                        st.markdown(f'<div class="ah-tile"><div class="ah-meta">{label_home}</div><div class="ah-price" style="font-size:12px">{value_text_home}</div></div>',unsafe_allow_html=True)
+            else:
+                st.caption("Grafik candlestick IHSG belum tersedia karena data OHLC tidak lengkap.")
+        except Exception as e:
+            st.caption(f"Grafik candlestick IHSG belum tersedia: {str(e)[:120]}")
+    with market_cols[1]:
+        st.markdown('<div class="ah-panel"><div class="ah-label">MARKET BREADTH · SNAPSHOT</div><div style="display:flex;gap:12px;margin:8px 0"><div><div class="ah-small">ADV</div><div class="ah-big" style="color:#20c997">'+str(adv_home)+'</div></div><div><div class="ah-small">DEC</div><div class="ah-big" style="color:#ef6574">'+str(dec_home)+'</div></div><div><div class="ah-small">FLAT</div><div class="ah-big">'+str(flat_home)+'</div></div></div><div class="ah-small">Above MA20: '+(f"{above20_home:.1f}%" if above20_home is not None else "N/A")+'</div></div>',unsafe_allow_html=True)
+        if adv_home+dec_home+flat_home:
+            breadth_home=pd.DataFrame({"Stocks":[adv_home,dec_home,flat_home]},index=["Advancers","Decliners","Unchanged"])
+            st.bar_chart(breadth_home,height=150,color="#1eae86")
+        else: st.caption("Breadth menunggu snapshot saham yang valid.")
+    with market_cols[2]:
+        regime_home=str(regime).replace("🟢 ","").replace("🟡 ","").replace("🔴 ","")
+        st.markdown(f'<div class="ah-panel"><div class="ah-label">MARKET REGIME</div><div class="ah-big" style="font-size:20px">{regime_home}</div><div class="ah-small">IHSG: {fmt(ihsg) if ihsg is not None else "N/A"}</div><hr style="border-color:#24445d"><div class="ah-label">SYSTEM DATA STATUS</div><div class="ah-price">{len(valid_home)} saham valid</div><div class="ah-small">Snapshot aktif · tidak memicu Scan 600 baru</div></div>',unsafe_allow_html=True)
+        st.metric("Above MA20",f"{above20_home:.1f}%" if above20_home is not None else "N/A")
+
+    # Compact sector leadership strip derived from the existing snapshot.
+    if not valid_home.empty and "Ticker" in valid_home.columns:
+        sec_rows_home=[]
+        for _,rrh in valid_home.iterrows():
+            ticker_h=str(rrh.get("Ticker","")).upper()
+            sec_rows_home.append({
+                "Sector":SECTOR_MAP.get(ticker_h,"Other / Belum Dipetakan"),
+                "Ticker":ticker_h,
+                "Change":rrh.get("_CHG",np.nan),
+                "Price":rrh.get("_PX",np.nan),
+            })
+        sec_home_df=pd.DataFrame(sec_rows_home)
+        sec_summary_home=(sec_home_df.groupby("Sector")
+                          .agg(Stocks=("Ticker","nunique"),Change=("Change","median"))
+                          .dropna(subset=["Change"])
+                          .sort_values("Change",ascending=False).head(6))
+        if not sec_summary_home.empty:
+            st.markdown('<div class="ah-section">SECTOR LEADERSHIP · MEDIAN DAILY CHANGE</div>',unsafe_allow_html=True)
+            sec_cols=st.columns(min(6,len(sec_summary_home)),gap="small")
+            for sc,(sn,srow) in zip(sec_cols,sec_summary_home.iterrows()):
+                sv=float(srow["Change"])
+                nstocks=int(srow["Stocks"])
+                color="#20c997" if sv>0 else ("#ef6574" if sv<0 else "#a8bac8")
+                with sc:
+                    st.markdown(f'<div class="ah-tile"><div class="ah-meta">{sn}</div><div class="ah-price" style="color:{color}">{sv:+.2f}%</div></div>',unsafe_allow_html=True)
+                    members=sec_home_df[sec_home_df["Sector"].eq(sn)].copy().sort_values("Change",ascending=False,na_position="last")
+                    with st.expander(f"{nstocks} saham · Lihat konstituen",expanded=False):
+                        if members.empty:
+                            st.caption("Belum ada saham anggota yang tersedia pada snapshot.")
+                        else:
+                            member_view=members.rename(columns={"Ticker":"Kode Saham","Change":"Perubahan Harian %","Price":"Harga Terakhir"})
+                            member_view["Perubahan Harian %"]=pd.to_numeric(member_view["Perubahan Harian %"],errors="coerce").round(2)
+                            member_view["Harga Terakhir"]=pd.to_numeric(member_view["Harga Terakhir"],errors="coerce").round(0)
+                            st.dataframe(member_view[["Kode Saham","Harga Terakhir","Perubahan Harian %"]],use_container_width=True,hide_index=True)
+
+    st.markdown('<div class="ah-section">DAILY PERFORMANCE · TOP OPPORTUNITIES</div>',unsafe_allow_html=True)
+    if active is None or not isinstance(active,dict) or full_home.empty:
+        st.info("Belum ada hasil scan. Gunakan Scan 600 atau snapshot yang tersedia untuk mengisi dashboard. Menu ini tidak menjalankan scan secara otomatis.")
+        daily_home=pd.DataFrame(); weekly_home=pd.DataFrame()
+    else:
+        daily_home=daily_table(full_home)
+        weekly_home=weekly_candidates(focus)
+    daily_pool_home=daily_home.get("DailyPool",pd.Series("NEUTRAL REVIEW",index=daily_home.index)).astype(str) if not daily_home.empty else pd.Series(dtype=str)
+    daily_constructive_home=daily_home.loc[daily_pool_home.isin(["EXECUTION-QUALIFIED","CONSTRUCTIVE / WAIT","NEUTRAL REVIEW"])].copy() if not daily_home.empty else pd.DataFrame()
+    daily_bear_home=daily_home.loc[daily_pool_home.eq("BEARISH / INVALIDATION")].copy() if not daily_home.empty else pd.DataFrame()
+    daily_block_home=daily_home.loc[daily_pool_home.eq("BLOCKED / DATA-RISK")].copy() if not daily_home.empty else pd.DataFrame()
+    swing_main_home=weekly_home.head(10).copy() if not weekly_home.empty else pd.DataFrame()
+
+    # One unified bordered Streamlit container per stock. Card details and the
+    # TradingView expander live inside the same container (not a detached row).
+    daily_col_home,swing_col_home=st.columns(2,gap="medium")
+    chart_studies_home=[
+        "MASimple@tv-basicstudies",
+        "Volume@tv-basicstudies",
+        "MACD@tv-basicstudies",
+        "RSI@tv-basicstudies",
+    ]
+
+    def render_integrated_stock_card_home(card_data, rank, symbol, interval, chart_label):
+        card_html=_simple_card(card_data,rank,include_tv_link=False)
+        # Strip only the legacy outer card wrapper; Streamlit's native container
+        # supplies the single border around both the card and chart control.
+        card_html=card_html.replace("<div class='simple-stock-card minimal-card'>","",1)
+        if card_html.endswith("</div>"):
+            card_html=card_html[:-6]
+        with st.container(border=True):
+            st.markdown(card_html,unsafe_allow_html=True)
+            with st.expander(f"Buka Chart TradingView · {symbol} · {chart_label}",expanded=False):
+                st.caption(f"Timeframe {interval} · Candlestick + Volume + MACD (12,26,9) + RSI (14)")
+                tradingview_chart(symbol,interval=interval,height=610,theme="dark",studies=chart_studies_home)
+
+    with daily_col_home:
+        st.markdown('<div class="ah-panel"><div class="ah-label">⚡ DAILY TRADING · TOP 10</div><div class="ah-small">Kartu kandidat lengkap · chart TradingView menyatu di dalam setiap kartu</div></div>',unsafe_allow_html=True)
+        if daily_constructive_home.empty:
+            st.caption("Belum ada kandidat konstruktif/netral.")
+        else:
+            daily_rows_render_home=list(daily_constructive_home.head(10).iterrows())
+            for chart_idx_home in range(0,len(daily_rows_render_home),2):
+                card_cols_home=st.columns(2,gap="small")
+                for offset_home,(card_col_home,(row_idx_home,card_row_home)) in enumerate(zip(card_cols_home,daily_rows_render_home[chart_idx_home:chart_idx_home+2])):
+                    card_dict_home=card_row_home.to_dict()
+                    card_dict_home["Status"]=card_row_home.get("DailyDisposition",card_row_home.get("Status","WATCH"))
+                    sym_home=str(card_row_home.get("Ticker","")).upper()
+                    with card_col_home:
+                        render_integrated_stock_card_home(card_dict_home,chart_idx_home+offset_home+1,sym_home,"D","Daily")
+
+        if not daily_bear_home.empty:
+            with st.expander(f"Bearish / Invalidation · {len(daily_bear_home)} saham"):
+                show_table(daily_bear_home,[c for c in ["Ticker","CurrentPrice","DailyDisposition","DailyRankReason","PriceActionBias","PAWarnings"] if c in daily_bear_home.columns],"Bearish review")
+        if not daily_block_home.empty:
+            with st.expander(f"Blocked · {len(daily_block_home)} saham"):
+                show_table(daily_block_home,[c for c in ["Ticker","CurrentPrice","DailyDisposition","DailyDataGate","RiskGate","AvoidReason"] if c in daily_block_home.columns],"Blocked review")
+
+    with swing_col_home:
+        st.markdown('<div class="ah-panel"><div class="ah-label">📅 SWING MINGGUAN · TOP 10</div><div class="ah-small">Kartu kandidat lengkap · chart TradingView menyatu di dalam setiap kartu</div></div>',unsafe_allow_html=True)
+        if swing_main_home.empty:
+            st.caption("Belum ada kandidat swing dari snapshot yang tersedia.")
+        else:
+            weekly_rows_render_home=list(swing_main_home.head(10).iterrows())
+            for chart_idx_home in range(0,len(weekly_rows_render_home),2):
+                card_cols_home=st.columns(2,gap="small")
+                for offset_home,(card_col_home,(row_idx_home,card_row_home)) in enumerate(zip(card_cols_home,weekly_rows_render_home[chart_idx_home:chart_idx_home+2])):
+                    card_dict_home=card_row_home.to_dict()
+                    card_dict_home.update({"CurrentPrice":card_row_home.get("Close",np.nan),"Setup":card_row_home.get("WeeklySetup","—"),"Status":card_row_home.get("WeeklyStatus","WAIT"),"RSI":card_row_home.get("WeeklyRSI",np.nan),"MA20":card_row_home.get("WeeklyMA20",np.nan),"MA50":card_row_home.get("WeeklyMA50",np.nan),"MA200":card_row_home.get("WeeklyMA200",np.nan),"Entry":card_row_home.get("WeeklyEntry",np.nan),"SL":card_row_home.get("WeeklySL",np.nan),"TP1":card_row_home.get("WeeklyTP1",np.nan),"RR":card_row_home.get("WeeklyRR",np.nan),"WeeklyRankReason":card_row_home.get("WeeklyReason",card_row_home.get("WeeklyStatus","—"))})
+                    sym_home=str(card_row_home.get("Ticker","")).upper()
+                    with card_col_home:
+                        render_integrated_stock_card_home(card_dict_home,chart_idx_home+offset_home+1,sym_home,"W","Weekly")
+
+    st.caption(f"Snapshot: {active.get('meta',{}).get('timestamp',active.get('meta',{}).get('recovered_at','—')) if isinstance(active,dict) else '—'} · Status, ranking, Entry/SL/TP dan audit berasal dari mesin kandidat yang sudah ada. Dashboard tidak mengirim order ke BIONS.")
+
 
 elif mode=="⚡ Trading Harian":
     header("⚡ Trading Harian","DUAL WATCHLIST: Opportunity untuk penemuan setup; Execution hanya kandidat yang lulus seluruh gate dan trigger. Ranking watchlist bukan sinyal beli.")
