@@ -1,4 +1,4 @@
-import os, json, glob, urllib.parse, urllib.request
+import os, json, glob, urllib.parse, urllib.request, base64
 from datetime import datetime
 try:
     from zoneinfo import ZoneInfo
@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.30.9 PRO · IHSG CANDLESTICK DASHBOARD · AUTO SIGNAL · SIMPLE 600"
+APP_VERSION = "V11.32.7 PRO · BRIGHT LAKE TOBA PANORAMA HERO · COLLAPSED MARKET SNAPSHOT · SIMPLE 600"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -2520,7 +2520,7 @@ def paper_quant_metrics(ledger):
 # =========================================================
 # HEADER + SIDEBAR
 # =========================================================
-header("📈 ANAK HASIAN Stock Scanner",f"{APP_VERSION} · Scanner universe 600 saham · Technical + Fundamental · TradingView")
+# Main application masthead is replaced by the always-visible panorama hero below.
 
 with st.sidebar:
     st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.30.0 PRO · IHSG MARKET INTELLIGENCE · DUAL WATCHLIST · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
@@ -2542,6 +2542,23 @@ with st.sidebar:
     mode=st.radio("Pilih menu",menu_modes,index=0,key="main_view_mode",label_visibility="collapsed")
     st.caption("Tampilan ringkas. Daftar Top 3/10/50/150 digabungkan dalam Ringkasan & Kandidat.")
 
+# Always-visible dashboard panorama: displayed before and after every scan.
+hero_asset=os.path.join(BASE_DIR,"assets","anak_hasian_dashboard_hero.png")
+if os.path.exists(hero_asset):
+    with open(hero_asset,"rb") as _hero_f:
+        _hero_b64=base64.b64encode(_hero_f.read()).decode("ascii")
+    st.markdown(f"""
+    <div style="position:relative;width:100%;height:clamp(270px,34vw,430px);min-height:270px;border:1px solid #315875;border-radius:16px;overflow:hidden;background:#061a2b;
+      background-image:linear-gradient(0deg,rgba(2,12,22,.94) 0%,rgba(2,12,22,.58) 18%,rgba(2,12,22,0) 52%),url('data:image/png;base64,{_hero_b64}');
+      background-size:cover;background-position:center 52%;background-repeat:no-repeat;box-shadow:0 14px 34px rgba(0,0,0,.25);margin:4px 0 14px;">
+      <div style="position:absolute;left:0;right:0;bottom:0;padding:22px 26px 20px;">
+        <div style="font-size:10px;letter-spacing:1.7px;font-weight:900;color:#d7efff;text-shadow:0 1px 4px #000">ANAK HASIAN · PROFESSIONAL TRADING TERMINAL</div>
+        <div style="font-size:clamp(21px,2.4vw,31px);line-height:1.12;font-weight:950;color:#fff;text-shadow:0 2px 9px #000;margin-top:4px">Market Overview & Trading Intelligence</div>
+        <div style="font-size:11px;color:#e2f2ff;text-shadow:0 1px 5px #000;font-weight:650;margin-top:5px">Analisis IHSG · Market Breadth · Daily Trading · Swing Mingguan</div>
+      </div>
+    </div>
+    """,unsafe_allow_html=True)
+
 # Load current/EOD state before market metrics so IHSG can be date-synchronized to the scan.
 snap=read_snapshot(latest_snapshot())
 current_scan=st.session_state.get("current_scan") or load_current_scan()
@@ -2549,20 +2566,23 @@ if current_scan is not None:
     current_scan=_ensure_layers(current_scan)
     st.session_state["current_scan"]=current_scan
 
-# Market strip — V11.5.2 blocks stale/mismatched IHSG instead of silently showing an older close.
-ihsg,ih20,ih50,regime=market_metrics(period)
-market_meta=st.session_state.get("market_data_meta",{})
-ihsg_label=fmt(ihsg) if ihsg is not None else "DATA UNAVAILABLE"
-metric_strip([("IHSG",ihsg_label),("MA20",fmt(market_meta.get("ma20",np.nan),0)),("MA50",fmt(market_meta.get("ma50",np.nan),0)),("MA200",fmt(market_meta.get("ma200",np.nan),0)),("KONDISI PASAR",regime)])
-if market_meta.get("status")=="VALID":
-    st.markdown(f'<div class="simple-selected"><b>IHSG EOD {market_meta.get("date","—")}</b> · MA20 <b>{fmt(market_meta.get("ma20",np.nan),0)}</b> · MA50 <b>{fmt(market_meta.get("ma50",np.nan),0)}</b> · MA200 <b>{fmt(market_meta.get("ma200",np.nan),0)}</b> · Support 20D <b>{fmt(market_meta.get("support",np.nan),0)}</b> · Resistance 20D <b>{fmt(market_meta.get("resistance",np.nan),0)}</b> · Data age <b>{market_meta.get("age_days","—")} hari</b></div>',unsafe_allow_html=True)
-    if market_meta.get("age_days",0)>3: st.warning("Data IHSG tersedia tetapi berumur lebih dari 3 hari. Gunakan sebagai referensi, bukan konfirmasi real-time.")
-else:
-    st.warning(f'Feed IHSG belum berhasil diambil ({market_meta.get("source","provider unavailable")}). Nilai tidak diisi dengan data perkiraan. Coba scan ulang atau periksa koneksi/provider.')
-# Global context is independent and does not override the IHSG Market Gate.
-with st.expander('🌎 US Market Lead · klik untuk melihat ringkasan pasar global', expanded=False):
+# Market context is available on demand to keep the panorama visually dominant.
+with st.expander("📊 MARKET SNAPSHOT & US MARKET LEAD · klik untuk membuka", expanded=False):
+    # Market strip — V11.5.2 blocks stale/mismatched IHSG instead of silently showing an older close.
+    ihsg,ih20,ih50,regime=market_metrics(period)
+    market_meta=st.session_state.get("market_data_meta",{})
+    ihsg_label=fmt(ihsg) if ihsg is not None else "DATA UNAVAILABLE"
+    metric_strip([("IHSG",ihsg_label),("MA20",fmt(market_meta.get("ma20",np.nan),0)),("MA50",fmt(market_meta.get("ma50",np.nan),0)),("MA200",fmt(market_meta.get("ma200",np.nan),0)),("KONDISI PASAR",regime)])
+    if market_meta.get("status")=="VALID":
+        st.markdown(f'<div class="simple-selected"><b>IHSG EOD {market_meta.get("date","—")}</b> · MA20 <b>{fmt(market_meta.get("ma20",np.nan),0)}</b> · MA50 <b>{fmt(market_meta.get("ma50",np.nan),0)}</b> · MA200 <b>{fmt(market_meta.get("ma200",np.nan),0)}</b> · Support 20D <b>{fmt(market_meta.get("support",np.nan),0)}</b> · Resistance 20D <b>{fmt(market_meta.get("resistance",np.nan),0)}</b> · Data age <b>{market_meta.get("age_days","—")} hari</b></div>',unsafe_allow_html=True)
+        if market_meta.get("age_days",0)>3: st.warning("Data IHSG tersedia tetapi berumur lebih dari 3 hari. Gunakan sebagai referensi, bukan konfirmasi real-time.")
+    else:
+        st.warning(f'Feed IHSG belum berhasil diambil ({market_meta.get("source","provider unavailable")}). Nilai tidak diisi dengan data perkiraan. Coba scan ulang atau periksa koneksi/provider.')
+    # Global context is independent and does not override the IHSG Market Gate.
+    st.markdown("**🌎 US MARKET LEAD**")
     global_morning_brief()
-global_us=None
+    global_us=None
+
 
 # Scan 600 is a current/dynamic view and does not overwrite the official EOD snapshot.
 
@@ -3023,6 +3043,12 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
     .ah-home .eyebrow{font-size:10px;letter-spacing:1.5px;color:#80caff;font-weight:850}
     .ah-home .headline{font-size:25px;color:#f3f8ff;font-weight:900;margin:3px 0}
     .ah-home .sub{font-size:11px;color:#b4cce0}
+    .ah-dashboard-hero{position:relative;width:100%;height:clamp(220px,28vw,340px);min-height:220px;border:1px solid #315875;border-radius:16px;overflow:hidden;background-size:cover;background-position:center 52%;background-repeat:no-repeat;box-shadow:0 14px 34px rgba(0,0,0,.24);margin:2px 0 14px}
+    .ah-dashboard-hero-copy{position:absolute;left:0;right:0;bottom:0;padding:24px 26px 20px;display:flex;flex-direction:column;gap:5px}
+    .ah-dashboard-hero-kicker{font-size:10px;letter-spacing:1.7px;font-weight:900;color:#d7efff;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+    .ah-dashboard-hero-title{font-size:clamp(20px,2.2vw,30px);line-height:1.12;font-weight:950;color:#fff;text-shadow:0 2px 9px rgba(0,0,0,.9);max-width:780px}
+    .ah-dashboard-hero-sub{font-size:11px;letter-spacing:.3px;color:#e2f2ff;text-shadow:0 1px 5px rgba(0,0,0,.95);font-weight:650}
+    @media(max-width:700px){.ah-dashboard-hero{height:220px;background-position:center 50%}.ah-dashboard-hero-copy{padding:16px}.ah-dashboard-hero-title{font-size:21px}.ah-dashboard-hero-sub{font-size:10px}}
     .ah-panel{background:linear-gradient(145deg,#0b1e2e,#0a1927);border:1px solid #203d54;border-radius:13px;padding:12px 13px;height:100%}
     .ah-label{font-size:9px;letter-spacing:1px;color:#89a8c1;font-weight:850;text-transform:uppercase}
     .ah-big{font-size:23px;font-weight:900;color:#f5f9ff;margin:3px 0}
@@ -3035,13 +3061,7 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
     .ah-pill{display:inline-block;padding:3px 7px;border-radius:20px;background:#123d56;color:#9edcff;font-size:9px;font-weight:850}
     div[data-testid="stMetric"]{background:#0b2133;border:1px solid #24465e;border-radius:9px;padding:7px 9px}
     </style>
-    <div class="ah-home">
-      <div class="eyebrow">ANAK HASIAN · PROFESSIONAL TRADING TERMINAL</div>
-      <div class="headline">Market Overview & Trading Intelligence</div>
-      <div class="sub">IHSG trend & MA overlay · market breadth · sector leadership · Top 10 Daily & Swing dengan kartu dan grafik lengkap</div>
-    </div>
     """,unsafe_allow_html=True)
-
     full_home=active.get("full",pd.DataFrame()) if isinstance(active,dict) else pd.DataFrame()
     if full_home is None: full_home=pd.DataFrame()
     valid_home=full_home.copy()
