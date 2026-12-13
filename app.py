@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.27.2 PRO · INLINE TOP 6 CHARTS · AUTO SIGNAL · PAPER PORTFOLIO · SIMPLE 600"
+APP_VERSION = "V11.29.0 PRO · QUANTITATIVE INTELLIGENCE · PROFESSIONAL ANALYTICS · AUTO SIGNAL · SIMPLE 600"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -173,11 +173,46 @@ section[data-testid="stSidebar"] [data-testid="stSlider"] label { color:#cce8ff 
 .simple-tech{font-size:10px;color:#bdd0df;padding:7px 0 5px;border-bottom:1px solid #17354c}
 .simple-fund{font-size:10px;color:#8fc7ef;padding:6px 0;min-height:24px}
 .simple-tv{font-size:10px;color:#59b9ff;text-decoration:none;font-weight:800}
+
+
+/* V11.29.4: compact next-step text consistently for Daily and Swing cards */
+.minimal-card .minimal-next{font-size:12px!important;line-height:1.45!important;font-weight:500!important;color:#c4d7e7!important;margin:5px 0 4px!important}
+.minimal-card .minimal-next b{font-size:12px!important;font-weight:750!important;color:#e4eff8!important}
+/* V11.29.1 compact Audit Setup: concise essentials and smaller typography */
+.minimal-detail{margin-top:5px;color:#91a9bf;font-size:9px;line-height:1.35}
+.minimal-detail summary{font-size:11px;font-weight:750;color:#79bde9;cursor:pointer;padding:3px 0;letter-spacing:.1px}
+.minimal-detail>div{font-size:10.5px;line-height:1.35;margin:3px 0;color:#9db2c5;overflow-wrap:anywhere}
+.minimal-detail b{color:#c9d9e8;font-weight:750}
+
 .simple-selected{background:#0a2035;border:1px solid #244b68;border-radius:11px;padding:10px;line-height:1.7;color:#c4d7e7;font-size:11px}
 .fund-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
 .fund-grid>div{background:#0a2035;border:1px solid #1d425c;border-radius:8px;padding:8px}
 .fund-grid b{display:block;color:#f1f7fc;font-size:13px;margin-top:2px}
 @media(max-width:900px){.simple-grid-cards{grid-template-columns:1fr}.simple-stock-card{padding:10px}.simple-price{font-size:20px}}
+
+/* V11.28 professional terminal dashboard skin */
+.dashboard-shell {background:linear-gradient(145deg,rgba(7,19,34,.98),rgba(10,29,49,.98));border:1px solid #203c58;border-radius:16px;padding:15px;box-shadow:0 12px 30px rgba(0,0,0,.22);margin:10px 0 14px;}
+.dashboard-panel-title {font-size:14px;font-weight:800;color:#edf6ff;margin-bottom:8px;letter-spacing:.2px;}
+.dashboard-subtitle {font-size:11px;color:#8fa9c1;margin-bottom:10px;}
+.dashboard-kpi {background:linear-gradient(145deg,#0c2238,#091a2d);border:1px solid #21435f;border-radius:12px;padding:12px 14px;min-height:86px;}
+.dashboard-kpi-label {font-size:10px;text-transform:uppercase;letter-spacing:.7px;color:#8ea8c0;}
+.dashboard-kpi-value {font-size:22px;font-weight:850;color:#f4f8ff;margin-top:6px;}
+.dashboard-kpi-note {font-size:10px;color:#8ea8c0;margin-top:3px;}
+.dashboard-chip {display:inline-block;padding:4px 8px;border-radius:20px;background:#0c3555;border:1px solid #22577b;color:#8fd0ff;font-size:10px;font-weight:800;}
+.dashboard-divider {border-top:1px solid #1b3851;margin:10px 0;}
+@media(max-width:900px){.dashboard-kpi-value{font-size:18px;}}
+
+/* V11.29 professional analyst terminal refinements */
+.dashboard-shell {background:linear-gradient(145deg,rgba(8,24,42,.99),rgba(9,34,56,.98));border:1px solid #285071;border-radius:16px;padding:16px;box-shadow:0 14px 34px rgba(0,0,0,.24);margin:10px 0 14px;}
+.dashboard-panel-title {font-size:12px;font-weight:850;letter-spacing:1px;color:#a9c9e4;padding-bottom:9px;border-bottom:1px solid #23445f;margin-bottom:10px;}
+.dashboard-subtitle {font-size:11px;color:#8faec7;margin:-4px 0 10px;}
+.quant-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:12px 0;}
+.quant-card {background:linear-gradient(145deg,#0c2944,#081b2f);border:1px solid #285171;border-radius:13px;padding:13px;min-height:88px;}
+.quant-label {font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:#91aec7;}
+.quant-value {font-size:23px;font-weight:850;color:#f2f8ff;margin-top:5px;}
+.quant-note {font-size:10px;color:#8ba8c1;margin-top:3px;}
+@media(max-width:900px){.quant-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.quant-value{font-size:19px;}}
+@media(max-width:520px){.quant-grid{grid-template-columns:1fr 1fr;gap:7px;}.quant-card{padding:10px;}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -2005,7 +2040,7 @@ def _simple_card(r, rank=1, morning=None):
       <div class='simple-sub'>Setup: {('Opportunity Watchlist' if has_daily_disposition else 'Status reguler')} · Intraday: {intraday_q}</div>
       <div class='simple-grid'><div><span>ENTRY</span><b>{entry}</b></div><div><span>STOP LOSS</span><b>{sl}</b></div><div><span>TARGET 1</span><b>{tp1}</b></div><div><span>R/R</span><b>{rr}</b></div></div>
       <div class='minimal-next'><b>Berikutnya:</b> {action}</div>
-      <details class='minimal-detail'><summary>Audit setup, alasan ranking & data</summary><div><b>Price action:</b> {evidence}</div><div><b>PA warning:</b> {warnings}</div><div><b>Alasan review:</b> {review_reason}</div><div><b>Status live:</b> {live_status or 'NOT VALIDATED'} · {gate_reason}</div><div><b>{ranklabel}:</b> {fmt(oppscore,1)} · <b>Data:</b> {data_label}{age_label}</div><div>MA20 {fmt(r.get('MA20',np.nan))} · MA50 {fmt(r.get('MA50',np.nan))} · MA200 {fmt(r.get('MA200',np.nan))} · MACD {fmt(r.get('MACD',np.nan),2)} · Volume {fmt(r.get('VolumeRatio',np.nan),1)}x</div><div>{fundamental}</div><div><b>Catatan:</b> ranking watchlist bukan sinyal entry; level harga bersifat rencana teknikal dan harus divalidasi terhadap chart/feed aktual.</div></details>
+      <details class='minimal-detail'><summary>Audit Setup</summary><div><b>Alasan utama:</b> {review_reason}</div><div><b>Price action:</b> {evidence}</div><div><b>Konfirmasi:</b> RSI {rsi} · MA20 {fmt(r.get('MA20',np.nan))} · MA50 {fmt(r.get('MA50',np.nan))} · Volume {fmt(r.get('VolumeRatio',np.nan),1)}x</div><div><b>Data & gate:</b> {data_label}{age_label} · {live_status or 'NOT VALIDATED'}</div><div><b>Catatan:</b> WATCH bukan sinyal beli; validasi trigger dan harga pada chart sebelum entry.</div></details>
       <a class='simple-tv' href='{tv}' target='_blank'>Buka Chart TradingView ↗</a>
     </div>"""
 
@@ -2448,13 +2483,46 @@ def paper_close_position(ledger, index, exit_price, reason="MANUAL PAPER EXIT"):
         save_paper_ledger(ledger); return True,trade
     except Exception as exc: return False,str(exc)
 
+def paper_quant_metrics(ledger):
+    """Descriptive trade statistics from actual closed paper trades only; no synthetic daily returns."""
+    trades=list(ledger.get("closed_trades",[]) or [])
+    vals=[]
+    for tr in trades:
+        try:
+            v=float(tr.get("net_pnl",0) or 0)
+            if np.isfinite(v): vals.append((tr,v))
+        except Exception: pass
+    pnls=[v for _,v in vals]; wins=[v for v in pnls if v>0]; losses=[v for v in pnls if v<0]
+    gross_profit=float(sum(wins)); gross_loss=float(abs(sum(losses)))
+    pf=(gross_profit/gross_loss) if gross_loss>0 else (float("inf") if gross_profit>0 else None)
+    expectancy=float(np.mean(pnls)) if pnls else None
+    avg_win=float(np.mean(wins)) if wins else None; avg_loss=float(abs(np.mean(losses))) if losses else None
+    payoff=(avg_win/avg_loss) if avg_win is not None and avg_loss not in (None,0) else None
+    equity=float(ledger.get("initial_capital",PAPER_INITIAL_CAPITAL)); peak=equity; maxdd=0.0; curve=[equity]
+    for v in pnls:
+        equity+=v; peak=max(peak,equity)
+        if peak>0: maxdd=min(maxdd,(equity/peak-1)*100)
+        curve.append(equity)
+    streak=0; max_win_streak=0; max_loss_streak=0; cur_win=0; cur_loss=0
+    for v in pnls:
+        if v>0:
+            cur_win+=1; cur_loss=0; max_win_streak=max(max_win_streak,cur_win)
+        elif v<0:
+            cur_loss+=1; cur_win=0; max_loss_streak=max(max_loss_streak,cur_loss)
+        else: cur_win=0; cur_loss=0
+    monthly={}
+    for tr,v in vals:
+        stamp=str(tr.get("closed_at", ""))[:7]
+        if len(stamp)==7 and stamp[4]=='-': monthly[stamp]=monthly.get(stamp,0.0)+v
+    return {"trades":len(pnls),"wins":len(wins),"losses":len(losses),"win_rate":(len(wins)/len(pnls)*100 if pnls else None),"gross_profit":gross_profit,"gross_loss":gross_loss,"profit_factor":pf,"expectancy":expectancy,"avg_win":avg_win,"avg_loss":avg_loss,"payoff":payoff,"max_drawdown":maxdd,"curve":curve,"monthly":monthly,"best":max(pnls) if pnls else None,"worst":min(pnls) if pnls else None,"max_win_streak":max_win_streak,"max_loss_streak":max_loss_streak}
+
 # =========================================================
 # HEADER + SIDEBAR
 # =========================================================
 header("📈 ANAK HASIAN Stock Scanner",f"{APP_VERSION} · Scanner universe 600 saham · Technical + Fundamental · TradingView")
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.24.2 PRO · BLUE CHIP 10 CARDS · DUAL WATCHLIST · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.29.0 PRO · QUANTITATIVE INTELLIGENCE · DUAL WATCHLIST · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
@@ -2469,7 +2537,7 @@ with st.sidebar:
     st.divider()
     st.markdown("#### 🧭 Menu Utama")
     # One unified view replaces duplicate Dashboard/Top 3/10/50/150 pages.
-    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧪 Paper Trading & Signal Log","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor"]
+    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧪 Paper Trading & Signal Log","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","📐 Quantitative Intelligence"]
     mode=st.radio("Pilih menu",menu_modes,index=0,key="main_view_mode",label_visibility="collapsed")
     st.caption("Tampilan ringkas. Daftar Top 3/10/50/150 digabungkan dalam Ringkasan & Kandidat.")
 
@@ -2491,7 +2559,8 @@ if market_meta.get("status")=="VALID":
 else:
     st.warning(f'Feed IHSG belum berhasil diambil ({market_meta.get("source","provider unavailable")}). Nilai tidak diisi dengan data perkiraan. Coba scan ulang atau periksa koneksi/provider.')
 # Global context is independent and does not override the IHSG Market Gate.
-global_morning_brief()
+with st.expander('🌎 US Market Lead · klik untuk melihat ringkasan pasar global', expanded=False):
+    global_morning_brief()
 global_us=None
 
 # Scan 600 is a current/dynamic view and does not overwrite the official EOD snapshot.
@@ -2636,7 +2705,47 @@ if mode in ["📊 Dashboard","🏆 Top 3 Actionable","🟩 Top 10 Opportunity","
 # UNIFIED ONE-SCAN VIEW — DAILY + WEEKLY + CHART
 # =========================================================
 if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
-    header("🏠 Satu Tampilan","Sekali scan untuk melihat kandidat Trading Harian dan Swing Mingguan dalam satu layar.")
+    with st.expander("📊 Dashboard Analitik & Risk Monitor · klik untuk membuka", expanded=False):
+        header("ANAK HASIAN · PROFESSIONAL TRADING TERMINAL","Dashboard analitik dan pemantauan sinyal · Mode Auto Signal · Eksekusi transaksi tetap manual melalui broker.")
+        # Dashboard analytics are presentation-only and read the existing paper ledger.
+        # No ranking, indicator, signal, risk-gate, or order rules are modified here.
+        ledger_ui=load_paper_ledger()
+        full_ui=active.get("full",pd.DataFrame()) if isinstance(active,dict) else pd.DataFrame()
+        mark_ui={}
+        if isinstance(full_ui,pd.DataFrame) and not full_ui.empty and "Ticker" in full_ui.columns:
+            price_col="Close" if "Close" in full_ui.columns else ("CurrentPrice" if "CurrentPrice" in full_ui.columns else None)
+            if price_col:
+                mark_ui={str(rr.get("Ticker","" )).upper():float(rr.get(price_col)) for _,rr in full_ui.iterrows() if pd.notna(rr.get(price_col)) and float(rr.get(price_col) or 0)>0}
+        cash_ui,mv_ui,unreal_ui,equity_ui=paper_cash_and_equity(ledger_ui,mark_ui)
+        closed_ui=ledger_ui.get("closed_trades",[])
+        wins_ui=sum(1 for tr in closed_ui if float(tr.get("net_pnl",0) or 0)>0)
+        winrate_ui=(wins_ui/len(closed_ui)*100) if closed_ui else None
+        total_return_ui=(equity_ui/float(ledger_ui.get("initial_capital",PAPER_INITIAL_CAPITAL))-1)*100 if ledger_ui.get("initial_capital") else 0.0
+        # Closed-trade equity series is factual; no synthetic Sharpe or historical marks are invented.
+        eq_points=[float(ledger_ui.get("initial_capital",PAPER_INITIAL_CAPITAL))]
+        running_ui=eq_points[0]
+        for tr in closed_ui:
+            running_ui+=float(tr.get("net_pnl",0) or 0); eq_points.append(running_ui)
+        peak_ui=eq_points[0]; maxdd_ui=0.0
+        for val_ui in eq_points:
+            peak_ui=max(peak_ui,val_ui)
+            if peak_ui>0: maxdd_ui=min(maxdd_ui,(val_ui/peak_ui-1)*100)
+        k1,k2,k3,k4=st.columns(4)
+        with k1: st.markdown(f'<div class="dashboard-kpi"><div class="dashboard-kpi-label">Paper Equity</div><div class="dashboard-kpi-value">{fmt(equity_ui)}</div><div class="dashboard-kpi-note">Modal virtual Rp25 juta</div></div>',unsafe_allow_html=True)
+        with k2: st.markdown(f'<div class="dashboard-kpi"><div class="dashboard-kpi-label">Total Return</div><div class="dashboard-kpi-value {"green" if total_return_ui>=0 else "red"}">{total_return_ui:+.2f}%</div><div class="dashboard-kpi-note">Termasuk unrealized P/L estimasi</div></div>',unsafe_allow_html=True)
+        with k3: st.markdown(f'<div class="dashboard-kpi"><div class="dashboard-kpi-label">Win Rate</div><div class="dashboard-kpi-value">{f"{winrate_ui:.1f}%" if winrate_ui is not None else "—"}</div><div class="dashboard-kpi-note">Berdasarkan transaksi paper tertutup</div></div>',unsafe_allow_html=True)
+        with k4: st.markdown(f'<div class="dashboard-kpi"><div class="dashboard-kpi-label">Max Drawdown</div><div class="dashboard-kpi-value red">{maxdd_ui:.2f}%</div><div class="dashboard-kpi-note">Kurva realized trade, bukan intraday</div></div>',unsafe_allow_html=True)
+        # V11.29.2: Paper Portfolio chart/positions panels hidden from dashboard to save space.
+        # Paper ledger, entry/exit recording, P/L calculations and risk controls remain intact.
+        ctl1,ctl2,ctl3=st.columns(3)
+        with ctl1:
+            st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">STRATEGY MONITOR</div><div class="stat-row"><span>Daily Trading</span><b>Auto Signal</b></div><div class="stat-row"><span>Swing Mingguan</span><b>Auto Signal</b></div><div class="stat-row"><span>Universe</span><b>150 saham</b></div></div>',unsafe_allow_html=True)
+        with ctl2:
+            st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">RISK CONTROLS</div><div class="stat-row"><span>Risiko / transaksi</span><b>0,5% · Rp125.000</b></div><div class="stat-row"><span>Batas rugi harian</span><b>1,5% · Rp375.000</b></div><div class="stat-row"><span>Batas rugi mingguan</span><b>3,0% · Rp750.000</b></div></div>',unsafe_allow_html=True)
+        with ctl3:
+            st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">SYSTEM STATUS</div><div class="stat-row"><span>Broker acuan</span><b>BIONS · Manual</b></div><div class="stat-row"><span>Paper ledger</span><b>Local</b></div><div class="stat-row"><span>Scan 600</span><b>Available</b></div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="dashboard-divider"></div><div class="dashboard-chip">MARKET & SIGNAL WATCHLIST</div>',unsafe_allow_html=True)
+    header("🏠 Satu Tampilan","Kandidat Daily Trading dan Swing Mingguan · seluruh formulasi dan ketentuan screening tetap sama.")
     if active is None or not isinstance(active, dict) or active.get("full") is None or active["full"].empty:
         st.info("Belum ada hasil scan. Tekan tombol **🔄 Scan 600 Saham / Update EOD** di sidebar untuk memulai.")
     else:
@@ -2644,7 +2753,7 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
         weekly_view=weekly_candidates(focus)
         left,right=st.columns(2, gap="large")
         with left:
-            st.markdown('<div class="simple-section-title">⚡ TRADING HARIAN · TOP 6 CONSTRUCTIVE WATCHLIST</div><div class="simple-note">Kartu utama hanya konstruktif/netral. Bearish dan blocked dipisahkan; WATCH bukan sinyal buy dan seluruh eksekusi wajib lolos gate.</div>',unsafe_allow_html=True)
+            st.markdown('<div class="simple-section-title">⚡ TRADING HARIAN · TOP 10 CONSTRUCTIVE WATCHLIST</div><div class="simple-note">Kartu utama hanya konstruktif/netral. Bearish dan blocked dipisahkan; WATCH bukan sinyal buy dan seluruh eksekusi wajib lolos gate.</div>',unsafe_allow_html=True)
             # Main cards show constructive/neutral discovery candidates only.
             pool_col=daily_view.get("DailyPool",pd.Series("NEUTRAL REVIEW",index=daily_view.index)).astype(str)
             constructive=daily_view.loc[pool_col.isin(["EXECUTION-QUALIFIED","CONSTRUCTIVE / WAIT","NEUTRAL REVIEW"])].copy()
@@ -2654,14 +2763,14 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
             if constructive.empty:
                 st.info("Belum ada kandidat konstruktif yang memenuhi screening. Tidak ada kartu peluang utama yang dipaksakan.")
             else:
-                st.caption(f"Tampilkan hingga {min(6,len(constructive))} kandidat konstruktif/netral")
+                st.caption(f"Tampilkan hingga {min(10,len(constructive))} kandidat konstruktif/netral")
                 cards=[]
-                for i,(_,r) in enumerate(constructive.head(6).iterrows(),1):
+                for i,(_,r) in enumerate(constructive.head(10).iterrows(),1):
                     cr=r.to_dict(); cr["Status"]=r.get("DailyDisposition",r.get("Status","WATCH")); cards.append(_simple_card(cr,i))
                 st.markdown('<div class="simple-grid-cards">'+''.join(cards)+'</div>',unsafe_allow_html=True)
                 # Inline chart previews for all six highest-ranked Daily candidates, in a compact 2-column grid.
-                st.markdown('<div class="simple-section-title" style="margin-top:14px">📈 GRAFIK LANGSUNG · DAILY TRADING · RANK 1–6</div><div class="simple-note">Enam grafik TradingView ditampilkan langsung dalam susunan dua kolom. Timeframe harian; gunakan sebagai alat konfirmasi, bukan sinyal beli otomatis.</div>',unsafe_allow_html=True)
-                daily_chart_rows=list(constructive.head(6).iterrows())
+                st.markdown('<div class="simple-section-title" style="margin-top:14px">📈 GRAFIK LANGSUNG · DAILY TRADING · RANK 1–10</div><div class="simple-note">Sepuluh grafik TradingView ditampilkan langsung dalam susunan dua kolom. Timeframe harian; gunakan sebagai alat konfirmasi, bukan sinyal beli otomatis.</div>',unsafe_allow_html=True)
+                daily_chart_rows=list(constructive.head(10).iterrows())
                 for chart_idx in range(0,len(daily_chart_rows),2):
                     chart_cols=st.columns(2,gap="small")
                     for chart_offset,(chart_col,(chart_index,chart_row)) in enumerate(zip(chart_cols,daily_chart_rows[chart_idx:chart_idx+2])):
@@ -2680,19 +2789,19 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
             with st.expander(f"📋 Audit seluruh hasil Trading Harian ({len(daily_view)} saham)"):
                 show_table(daily_view,[c for c in ["DailyRank","DailyRankTier","DailyPool","Ticker","CurrentPrice","Setup","Status","DailyDisposition","DailyRankReason","DailyScore","DailyDataGate","IntradayDataQuality","IntradayDataAgeMin","LiveActionStatus","LiveActionReason","RSI","MA20","MA50","VolumeRatio","CandlePattern","PriceActionBias","Structure","BreakoutQuality","PAWarnings","Entry","SL","TP1","RR"] if c in daily_view.columns],"Audit semua kandidat harian")
         with right:
-            st.markdown('<div class="simple-section-title">📅 SWING MINGGUAN · TOP 6 WATCHLIST</div><div class="simple-note">Ranking weekly konstruktif diprioritaskan; kandidat bearish/invalidation dipisahkan pada ranking tier berikutnya. Ini bukan sinyal buy.</div>',unsafe_allow_html=True)
+            st.markdown('<div class="simple-section-title">📅 SWING MINGGUAN · TOP 10 WATCHLIST</div><div class="simple-note">Ranking weekly konstruktif diprioritaskan; kandidat bearish/invalidation dipisahkan pada ranking tier berikutnya. Ini bukan sinyal buy.</div>',unsafe_allow_html=True)
             if weekly_view.empty:
                 st.info("Belum ada kandidat swing. Jalankan scan dan pastikan baseline Top 50 tersedia.")
             else:
-                st.caption(f"{len(weekly_view)} kandidat tersedia · tampilkan 6 utama")
+                st.caption(f"{len(weekly_view)} kandidat tersedia · tampilkan 10 utama")
                 weekly_cards=[]
-                for i,(_,wr) in enumerate(weekly_view.head(6).iterrows(),1):
+                for i,(_,wr) in enumerate(weekly_view.head(10).iterrows(),1):
                     cr=wr.to_dict(); cr.update({"CurrentPrice":wr.get("Close",np.nan),"Setup":wr.get("WeeklySetup","—"),"Status":wr.get("WeeklyStatus","WAIT"),"RSI":wr.get("WeeklyRSI",np.nan),"MA20":wr.get("WeeklyMA20",np.nan),"MA50":wr.get("WeeklyMA50",np.nan),"MA200":wr.get("WeeklyMA200",np.nan),"Entry":wr.get("WeeklyEntry",np.nan),"SL":wr.get("WeeklySL",np.nan),"TP1":wr.get("WeeklyTP1",np.nan),"RR":wr.get("WeeklyRR",np.nan)})
                     weekly_cards.append(_simple_card(cr,i))
                 st.markdown('<div class="simple-grid-cards">'+''.join(weekly_cards)+'</div>',unsafe_allow_html=True)
                 # Inline chart previews for all six highest-ranked Swing candidates, in a compact 2-column grid.
-                st.markdown('<div class="simple-section-title" style="margin-top:14px">📈 GRAFIK LANGSUNG · SWING MINGGUAN · RANK 1–6</div><div class="simple-note">Enam grafik TradingView ditampilkan langsung dalam susunan dua kolom. Timeframe mingguan untuk membaca tren menengah; bukan instruksi BUY.</div>',unsafe_allow_html=True)
-                weekly_chart_rows=list(weekly_view.head(6).iterrows())
+                st.markdown('<div class="simple-section-title" style="margin-top:14px">📈 GRAFIK LANGSUNG · SWING MINGGUAN · RANK 1–10</div><div class="simple-note">Sepuluh grafik TradingView ditampilkan langsung dalam susunan dua kolom. Timeframe mingguan untuk membaca tren menengah; bukan instruksi BUY.</div>',unsafe_allow_html=True)
+                weekly_chart_rows=list(weekly_view.head(10).iterrows())
                 for chart_idx in range(0,len(weekly_chart_rows),2):
                     chart_cols=st.columns(2,gap="small")
                     for chart_offset,(chart_col,(chart_index,chart_row)) in enumerate(zip(chart_cols,weekly_chart_rows[chart_idx:chart_idx+2])):
@@ -2745,6 +2854,49 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
     st.caption("Catatan: Top 6 adalah kandidat prioritas, bukan instruksi BUY. Periksa status READY, Risk Gate, Entry, Stop Loss, R/R, dan kondisi pasar sebelum transaksi.")
 
 # =========================================================
+# QUANTITATIVE INTELLIGENCE · CLOSED PAPER TRADE STATISTICS
+# =========================================================
+if mode == "📐 Quantitative Intelligence":
+    header("📐 QUANTITATIVE INTELLIGENCE", "Statistical performance analytics · seluruh metrik dihitung dari paper trade yang benar-benar tercatat.")
+    ledger_q=load_paper_ledger(); q=paper_quant_metrics(ledger_q)
+    st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">QUANTITATIVE PERFORMANCE SNAPSHOT</div><div class="dashboard-subtitle">Sumber: closed paper trades · net P/L setelah estimasi biaya · bukan backtest dan bukan data broker live.</div>',unsafe_allow_html=True)
+    def qfmt(v, suffix=""):
+        return "—" if v is None or not np.isfinite(v) else f"{v:,.2f}{suffix}"
+    qitems=[("CLOSED TRADES",str(q["trades"]),"Jumlah transaksi paper tertutup"),("WIN RATE",qfmt(q["win_rate"],"%"),"Pemenang / seluruh transaksi"),("PROFIT FACTOR",("∞" if q["profit_factor"]==float("inf") else qfmt(q["profit_factor"])),"Gross profit / gross loss"),("EXPECTANCY",fmt(q["expectancy"]) if q["expectancy"] is not None else "—","Rata-rata net P/L per trade"),("AVERAGE WIN",fmt(q["avg_win"]) if q["avg_win"] is not None else "—","Rata-rata transaksi untung"),("AVERAGE LOSS",fmt(q["avg_loss"]) if q["avg_loss"] is not None else "—","Besaran rata-rata transaksi rugi"),("PAYOFF RATIO",qfmt(q["payoff"]),"Average win / average loss"),("MAX DRAWDOWN",qfmt(q["max_drawdown"],"%"),"Trade-sequence realized equity")]
+    st.markdown('<div class="quant-grid">'+''.join(f'<div class="quant-card"><div class="quant-label">{a}</div><div class="quant-value">{b}</div><div class="quant-note">{c}</div></div>' for a,b,c in qitems)+'</div>',unsafe_allow_html=True)
+    st.markdown('</div>',unsafe_allow_html=True)
+    if q["trades"]<10:
+        st.info(f"Sampel saat ini {q['trades']} closed trade. Statistik masih bersifat deskriptif awal; hindari menarik kesimpulan performa sampai sampel lebih memadai.")
+    curve_col,dist_col=st.columns([1.5,1],gap="large")
+    with curve_col:
+        st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">REALIZED EQUITY CURVE</div><div class="dashboard-subtitle">Urutan transaksi ditutup · tidak memasukkan mark-to-market historis posisi terbuka.</div>',unsafe_allow_html=True)
+        st.line_chart(pd.DataFrame({"Equity":q["curve"]},index=["Initial"]+[f"Trade {i}" for i in range(1,len(q["curve"]))]),height=260,use_container_width=True)
+        st.markdown('</div>',unsafe_allow_html=True)
+    with dist_col:
+        st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">TRADE OUTCOME</div>',unsafe_allow_html=True)
+        outcome=pd.DataFrame({"Jumlah": [q["wins"],q["losses"],q["trades"]-q["wins"]-q["losses"]]},index=["Win","Loss","Breakeven"])
+        st.bar_chart(outcome,height=260,use_container_width=True)
+        st.markdown('</div>',unsafe_allow_html=True)
+    a,b=st.columns(2,gap="large")
+    with a:
+        st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">MONTHLY REALIZED P/L</div>',unsafe_allow_html=True)
+        if q["monthly"]: st.bar_chart(pd.DataFrame({"Net P/L":q["monthly"]}).sort_index(),height=220,use_container_width=True)
+        else: st.caption("Belum tersedia data tanggal penutupan transaksi yang cukup untuk agregasi bulanan.")
+        st.markdown('</div>',unsafe_allow_html=True)
+    with b:
+        st.markdown('<div class="dashboard-shell"><div class="dashboard-panel-title">TRADE CONSISTENCY</div>',unsafe_allow_html=True)
+        for lab,val in [("Best trade",fmt(q["best"]) if q["best"] is not None else "—"),("Worst trade",fmt(q["worst"]) if q["worst"] is not None else "—"),("Longest win streak",str(q["max_win_streak"])),("Longest loss streak",str(q["max_loss_streak"]))]:
+            st.markdown(f'<div class="stat-row"><span>{lab}</span><b>{val}</b></div>',unsafe_allow_html=True)
+        st.markdown('</div>',unsafe_allow_html=True)
+    st.markdown("#### Definisi dan batas statistik")
+    st.markdown("""- **Profit Factor** = total net profit dari trade menang dibagi nilai absolut total net loss.
+- **Expectancy** = rata-rata net P/L per transaksi tertutup.
+- **Payoff Ratio** = rata-rata kemenangan dibagi rata-rata kerugian absolut.
+- **Maximum Drawdown** dihitung dari urutan equity setelah transaksi ditutup.
+- Sharpe, Sortino, volatilitas harian, korelasi portofolio, dan probabilitas prediktif belum ditampilkan karena belum ada deret return harian/mark-to-market dan dataset out-of-sample yang memadai. Tidak ada angka yang diestimasi atau dibuat-buat.""")
+    st.caption("V11.29 Quantitative Intelligence hanya menambah analitik dan presentasi. Formula ranking, sinyal, klasifikasi, Risk Gate, Entry/SL/TP, dan aturan eksekusi V11.28 tidak diubah.")
+
+# =========================================================
 # DASHBOARD / OLD MENUS
 # =========================================================
 if mode=="📊 Dashboard":
@@ -2776,7 +2928,7 @@ elif mode=="⚡ Trading Harian":
             st.info("Belum ada kandidat konstruktif/WAIT yang layak ditampilkan. Jangan memaksakan enam saham; periksa daftar bearish dan blocked di bawah.")
         else:
             daily_cards=[]
-            for i,(_,r) in enumerate(constructive.head(6).iterrows(),1):
+            for i,(_,r) in enumerate(constructive.head(10).iterrows(),1):
                 cr=r.to_dict(); cr["Status"]=r.get("DailyDisposition",r.get("Status","WATCH")); daily_cards.append(_simple_card(cr,i))
             st.markdown('<div class="simple-grid-cards">'+''.join(daily_cards)+'</div>',unsafe_allow_html=True)
         st.markdown('<div class="simple-section-title">🛡️ 2. EXECUTION WATCHLIST · GATE PASSED</div><div class="simple-note">Daftar terpisah. Hanya tampil bila semua gate yang tersedia lulus, setup dan trigger tervalidasi, serta feed live dinyatakan valid. Lolos screening bukan jaminan order terisi atau profit.</div>',unsafe_allow_html=True)
