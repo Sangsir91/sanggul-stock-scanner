@@ -2538,7 +2538,7 @@ with st.sidebar:
     st.divider()
     st.markdown("#### 🧭 Menu Utama")
     # One unified view replaces duplicate Dashboard/Top 3/10/50/150 pages.
-    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","🌐 Market Intelligence"]
+    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧭 Matriks 4 Kuadran","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","🌐 Market Intelligence"]
     mode=st.radio("Pilih menu",menu_modes,index=0,key="main_view_mode",label_visibility="collapsed")
     st.caption("Tampilan ringkas. Daftar Top 3/10/50/150 digabungkan dalam Ringkasan & Kandidat.")
 
@@ -2904,6 +2904,118 @@ if mode in ["📊 Dashboard","🏆 Top 3 Actionable","🟩 Top 10 Opportunity","
 # =========================================================
 # UNIFIED ONE-SCAN VIEW — DAILY + WEEKLY + CHART
 # =========================================================
+
+if mode == "🧭 Matriks 4 Kuadran":
+    header("🧭 Matriks 4 Kuadran Saham", "TECHNICAL TREND × MOMENTUM · PERIODIC RECLASSIFICATION")
+    st.markdown("""
+    <div style="background:linear-gradient(110deg,#071a2b,#103b59);border:1px solid #285775;border-radius:14px;padding:14px 16px;margin:8px 0 12px">
+      <div style="font-size:13px;font-weight:900;color:#eef7ff">Peta teknikal saham: struktur tren dan kekuatan momentum</div>
+      <div style="font-size:11px;color:#a9c4d8;margin-top:5px">Posisi diperbarui mengikuti snapshot / scan terbaru. Seluruh sumbu menggunakan indikator teknikal; matriks bukan sinyal beli/jual.</div>
+    </div>
+    """,unsafe_allow_html=True)
+    full_q=active.get("full",pd.DataFrame()) if isinstance(active,dict) else pd.DataFrame()
+    if full_q is None or full_q.empty:
+        st.warning("Data universe belum tersedia. Jalankan auto-refresh / scan sesuai kebutuhan agar matriks memiliki data terbaru.")
+    else:
+        q=full_q.copy()
+        for c in ["Close","CurrentPrice","TechnicalScore","Return20D","Return60D","MA20","MA50","MA200","RSI","MACD","MACDsig","VolumeRatio","ATR14"]:
+            if c in q.columns: q[c]=pd.to_numeric(q[c],errors="coerce")
+        if "Ticker" not in q.columns:
+            st.warning("Kolom kode saham tidak tersedia pada snapshot ini.")
+        else:
+            # Both axes use technical data only.
+            trend_parts=[]
+            if all(c in q.columns for c in ["Close","MA20","MA50","MA200"]):
+                trend_parts.append(((q["Close"]>q["MA20"]).astype(float)*20)+((q["Close"]>q["MA50"]).astype(float)*20)+((q["Close"]>q["MA200"]).astype(float)*20)+((q["MA20"]>q["MA50"]).astype(float)*20)+((q["MA50"]>q["MA200"]).astype(float)*20))
+            if "Return60D" in q.columns and q["Return60D"].notna().sum()>=5:
+                trend_parts.append(q["Return60D"].rank(pct=True)*100)
+            if trend_parts:
+                q["QTrendScore"]=pd.concat(trend_parts,axis=1).mean(axis=1,skipna=True)
+                trend_basis="struktur harga vs MA20/50/200 dan Return60D"
+            else:
+                q["QTrendScore"]=np.nan
+                trend_basis="data struktur tren belum cukup"
+
+            momentum_parts=[]
+            if "RSI" in q.columns and q["RSI"].notna().sum()>=5:
+                momentum_parts.append(q["RSI"].clip(0,100))
+            if "MACD" in q.columns and q["MACD"].notna().sum()>=5:
+                momentum_parts.append((q["MACD"]>0).astype(float)*100)
+            if "MACDsig" in q.columns and "MACD" in q.columns and q["MACDsig"].notna().sum()>=5:
+                momentum_parts.append((q["MACD"]>q["MACDsig"]).astype(float)*100)
+            if "Return20D" in q.columns and q["Return20D"].notna().sum()>=5:
+                momentum_parts.append(q["Return20D"].rank(pct=True)*100)
+            if momentum_parts:
+                q["QMomentumScore"]=pd.concat(momentum_parts,axis=1).mean(axis=1,skipna=True)
+                momentum_basis="RSI, arah MACD, MACD vs signal, dan Return20D"
+            else:
+                q["QMomentumScore"]=np.nan
+                momentum_basis="data momentum belum cukup"
+            q=q.dropna(subset=["QTrendScore","QMomentumScore"]).copy()
+            if q.empty or len(q)<4:
+                st.warning("Belum cukup saham dengan data teknikal yang dapat dipakai untuk membentuk empat kuadran. Periksa kelengkapan harga, MA, RSI, MACD, dan return.")
+            else:
+                t_cut=float(q["QTrendScore"].median())
+                m_cut=float(q["QMomentumScore"].median())
+                def _quadrant_label(row):
+                    up=row["QTrendScore"]>=t_cut
+                    positive=row["QMomentumScore"]>=m_cut
+                    if up and positive: return "I"
+                    if not up and positive: return "II"
+                    if up and not positive: return "III"
+                    return "IV"
+                q["Quadrant"]=q.apply(_quadrant_label,axis=1)
+                q["QuadrantName"]=q["Quadrant"].map({"I":"Strong Trend & Positive Momentum","II":"Weak Trend & Improving Momentum","III":"Strong Trend & Weakening Momentum","IV":"Weak Trend & Negative Momentum"})
+                q["QuadrantAction"]=q["Quadrant"].map({"I":"Prioritas watchlist · tunggu trigger dan Risk Gate","II":"Early reversal watch · tunggu konfirmasi struktur","III":"Trend masih kuat, momentum melemah · waspadai pullback","IV":"Weak trend · hindari sampai ada perbaikan teknikal"})
+                q["DistanceToBoundary"]=np.minimum((q["QMomentumScore"]-m_cut).abs(),(q["QTrendScore"]-t_cut).abs())
+                q["PotentialMove"]=q["DistanceToBoundary"]<=8
+                q["PotentialDirection"]=np.where(q["QTrendScore"]>=t_cut,"berpotensi III → I jika momentum pulih","berpotensi IV → II jika momentum membaik")
+                q.loc[q["QMomentumScore"]>=m_cut,"PotentialDirection"]=np.where(q.loc[q["QMomentumScore"]>=m_cut,"QTrendScore"]<t_cut,"berpotensi II → I jika struktur tren menguat","berpotensi III → I jika momentum menguat")
+                # Capture in-session movement only when the snapshot changes.
+                signature_q=f"{len(q)}|{q['Ticker'].astype(str).sort_values().str.cat(sep=',')}|{round(float(q['QMomentumScore'].fillna(0).sum()),2)}|{round(float(q['QTrendScore'].fillna(0).sum()),2)}"
+                prior_q=st.session_state.get("quadrant_previous_positions")
+                changed_q=pd.DataFrame()
+                if prior_q and prior_q.get("signature")!=signature_q:
+                    prev_map=prior_q.get("positions",{})
+                    q["PreviousQuadrant"]=q["Ticker"].astype(str).map(prev_map)
+                    changed_q=q[q["PreviousQuadrant"].notna() & (q["PreviousQuadrant"]!=q["Quadrant"])].copy()
+                st.session_state["quadrant_previous_positions"]={"signature":signature_q,"positions":dict(zip(q["Ticker"].astype(str),q["Quadrant"].astype(str)))}
+                metric_strip([("Universe terklasifikasi",str(len(q))),("Kuadran I",str((q["Quadrant"]=="I").sum())),("Berpotensi bergeser",str(q["PotentialMove"].sum())),("Berubah sejak snapshot sesi",str(len(changed_q)))])
+                st.caption(f"Sumbu X: {trend_basis}. Sumbu Y: {momentum_basis}. Garis silang memakai median universe saat ini (tren {t_cut:.1f}; momentum {m_cut:.1f}); posisi dapat berubah ketika universe atau data berubah.")
+                import plotly.graph_objects as go
+                fig_q=go.Figure()
+                colors_q={"I":"#00c896","II":"#f5bd4f","III":"#35a9e8","IV":"#ff5964"}
+                names_q={"I":"KUADRAN 1 · STRONG TREND / POSITIVE MOMENTUM","II":"KUADRAN 2 · WEAK TREND / IMPROVING MOMENTUM","III":"KUADRAN 3 · STRONG TREND / WEAKENING MOMENTUM","IV":"KUADRAN 4 · WEAK TREND / NEGATIVE MOMENTUM"}
+                for quad in ["I","II","III","IV"]:
+                    part=q[q["Quadrant"]==quad]
+                    fig_q.add_trace(go.Scatter(x=part["QTrendScore"],y=part["QMomentumScore"],mode="markers+text",text=part["Ticker"].astype(str),textposition="top center",textfont=dict(size=9,color="#dceaf5"),marker=dict(size=10,color=colors_q[quad],opacity=0.96,line=dict(width=0.6,color=colors_q[quad])),name=names_q[quad],customdata=part[["Close","QTrendScore","QMomentumScore"]].values if "Close" in part.columns else part[["QTrendScore","QMomentumScore"]].values,hovertemplate="%{text}<br>Trend %{x:.1f}<br>Momentum %{y:.1f}<extra>"+names_q[quad]+"</extra>"))
+                fig_q.add_vline(x=t_cut,line_dash="dash",line_color="#7195ad",line_width=1)
+                fig_q.add_hline(y=m_cut,line_dash="dash",line_color="#7195ad",line_width=1)
+                fig_q.update_layout(height=570,paper_bgcolor="#081a2a",plot_bgcolor="#081a2a",font=dict(color="#EAF4FC",size=11,family="Arial"),margin=dict(l=20,r=20,t=35,b=20),xaxis_title=dict(text="KEKUATAN TREN TEKNIKAL →",font=dict(color="#EAF4FC",size=12)),yaxis_title=dict(text="MOMENTUM TEKNIKAL →",font=dict(color="#EAF4FC",size=12)),legend=dict(orientation="h",y=1.08,x=0.02,xanchor="left",yanchor="bottom",font=dict(color="#F4F8FF",size=11,family="Arial"),bgcolor="rgba(8,26,42,0.96)",bordercolor="#42647D",borderwidth=1,itemsizing="constant"),hovermode="closest")
+                fig_q.update_xaxes(range=[0,100],gridcolor="rgba(160,190,215,.20)",tickfont=dict(color="#D6E7F5",size=10),zerolinecolor="rgba(180,210,230,.28)")
+                fig_q.update_yaxes(range=[0,100],gridcolor="rgba(160,190,215,.20)",tickfont=dict(color="#D6E7F5",size=10),zerolinecolor="rgba(180,210,230,.28)")
+                st.plotly_chart(fig_q,use_container_width=True,config={"displaylogo":False,"scrollZoom":True})
+                quadrant_cols=st.columns(2)
+                quadrant_specs=[("I","KUADRAN 1 · STRONG TREND / POSITIVE MOMENTUM","Strong Trend & Positive Momentum","Harga berada di atas moving averages utama dan momentum mendukung.","Prioritas watchlist; tetap tunggu trigger dan Risk Gate.","#00c896"),("II","KUADRAN 2 · WEAK TREND / IMPROVING MOMENTUM","Weak Trend & Improving Momentum","Momentum mulai membaik, tetapi struktur tren belum pulih.","Early reversal watch; tunggu harga menguat di atas MA penting.","#f5bd4f"),("III","KUADRAN 3 · STRONG TREND / WEAKENING MOMENTUM","Strong Trend & Weakening Momentum","Struktur tren masih positif, tetapi momentum mulai kehilangan tenaga.","Waspadai pullback; evaluasi trailing stop dan support.","#35a9e8"),("IV","KUADRAN 4 · WEAK TREND / NEGATIVE MOMENTUM","Weak Trend & Negative Momentum","Harga dan momentum sama-sama lemah.","Avoid sementara; tunggu perbaikan struktur dan momentum.","#ff5964")]
+                for idx_q,(quad,title_q,condition_q,character_q,strategy_q,color_q) in enumerate(quadrant_specs):
+                    with quadrant_cols[idx_q%2]:
+                        part=q[q["Quadrant"]==quad].sort_values(["QTrendScore","QMomentumScore"],ascending=False)
+                        st.markdown(f'<div style="background:#0b2033;border:1px solid {color_q};border-radius:12px;padding:12px;margin:7px 0"><div style="font-size:12px;font-weight:900;color:{color_q}">{title_q}</div><div style="font-size:11px;color:#d9e8f4;margin:5px 0">{condition_q}</div><div style="font-size:10px;color:#9fb9cc">{character_q}</div><div style="font-size:10px;color:#d2e4f1;margin-top:6px"><b>Strategi:</b> {strategy_q}</div><div style="font-size:11px;color:#fff;font-weight:850;margin-top:7px">Kandidat: {len(part)} saham</div></div>',unsafe_allow_html=True)
+                        if part.empty: st.caption("Belum ada kandidat dengan data memadai pada kuadran ini.")
+                        else: show_table(part,[c for c in ["Ticker","Close","TechnicalScore","Return20D","Return60D","MA20","MA50","MA200","RSI","MACD","QTrendScore","QMomentumScore"] if c in part.columns],f"KANDIDAT KUADRAN {dict(I=1,II=2,III=3,IV=4)[quad]}")
+                st.markdown("### Kandidat yang berpotensi berpindah kuadran")
+                movers=q[q["PotentialMove"]].sort_values("DistanceToBoundary").copy()
+                if movers.empty:
+                    st.info("Belum ada kandidat yang cukup dekat dengan garis batas median untuk diberi status berpotensi berpindah.")
+                else:
+                    show_table(movers,[c for c in ["Ticker","Quadrant","QuadrantName","PotentialDirection","DistanceToBoundary","QMomentumScore","QTrendScore","Return20D","Return60D","RSI"] if c in movers.columns],"Potential quadrant movers")
+                if not changed_q.empty:
+                    st.markdown("### Perubahan posisi sejak snapshot sebelumnya dalam sesi ini")
+                    show_table(changed_q,[c for c in ["Ticker","PreviousQuadrant","Quadrant","QuadrantName","QMomentumScore","QTrendScore"] if c in changed_q.columns],"Observed quadrant changes")
+                st.caption("Catatan metodologi: kuadran bersifat relatif terhadap median universe yang sedang dianalisis. Daftar kandidat dan perpindahan potensial diperbarui saat snapshot/scan berubah. Tanpa snapshot historis lintas sesi, sistem tidak mengklaim riwayat perpindahan antarhari.")
+    st.stop()
+
+
 if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
     st.markdown("""
     <style>
@@ -2961,70 +3073,82 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
     market_cols=st.columns([1.45,1.0,1.0],gap="small")
     with market_cols[0]:
 
-        try:
-            ihdf_home,_ihsrc_home=fetch_jkse_eod(None)
-            if ihdf_home is not None and not ihdf_home.empty and all(k in ihdf_home.columns for k in ["Open","High","Low","Close"]):
-                chart_home=ihdf_home[["Open","High","Low","Close"] + (["Volume"] if "Volume" in ihdf_home.columns else [])].copy()
-                for col_home in ["Open","High","Low","Close"]:
-                    chart_home[col_home]=pd.to_numeric(chart_home[col_home],errors="coerce")
-                chart_home=chart_home.dropna(subset=["Open","High","Low","Close"]).sort_index()
-                # Bollinger Bands (20-period SMA +/- 2 standard deviations)
-                chart_home["BB_MID"]=chart_home["Close"].rolling(20,min_periods=20).mean()
-                bb_std_home=chart_home["Close"].rolling(20,min_periods=20).std(ddof=0)
-                chart_home["BB_UPPER"]=chart_home["BB_MID"]+(2.0*bb_std_home)
-                chart_home["BB_LOWER"]=chart_home["BB_MID"]-(2.0*bb_std_home)
-                period_map_home={"1W":7,"1M":30,"3M":90,"YTD":None,"1Y":365,"3Y":1095,"5Y":1825,"10Y":3650}
-                period_home=st.radio("Periode grafik IHSG",list(period_map_home.keys()),index=0,horizontal=True,key="home_ihsg_period",label_visibility="collapsed")
-                days_home=period_map_home[period_home]
-                if days_home is not None:
-                    visible_home=chart_home.tail(days_home)
+        with st.container(border=True):
+            try:
+                ihdf_home,_ihsrc_home=fetch_jkse_eod(None)
+                if ihdf_home is not None and not ihdf_home.empty and all(k in ihdf_home.columns for k in ["Open","High","Low","Close"]):
+                    chart_home=ihdf_home[["Open","High","Low","Close"] + (["Volume"] if "Volume" in ihdf_home.columns else [])].copy()
+                    for col_home in ["Open","High","Low","Close"]:
+                        chart_home[col_home]=pd.to_numeric(chart_home[col_home],errors="coerce")
+                    if "Volume" in chart_home.columns:
+                        chart_home["Volume"]=pd.to_numeric(chart_home["Volume"],errors="coerce")
+                    else:
+                        chart_home["Volume"]=np.nan
+                    chart_home=chart_home.dropna(subset=["Open","High","Low","Close"]).sort_index()
+
+                    # Display-only indicators; screening and ranking formulas are untouched.
+                    chart_home["BB_MID"]=chart_home["Close"].rolling(20,min_periods=20).mean()
+                    bb_std_home=chart_home["Close"].rolling(20,min_periods=20).std(ddof=0)
+                    chart_home["BB_UPPER"]=chart_home["BB_MID"]+(2.0*bb_std_home)
+                    chart_home["BB_LOWER"]=chart_home["BB_MID"]-(2.0*bb_std_home)
+                    period_map_home={"1W":7,"1M":30,"3M":90,"YTD":None,"1Y":365,"3Y":1095,"5Y":1825,"10Y":3650}
+                    st.markdown('<div class="ah-label" style="margin:2px 0 8px">CHART CONTROLS · IHSG COMPOSITE</div>',unsafe_allow_html=True)
+                    st.markdown("""<style>
+                    div[data-testid="stRadio"] div[role="radiogroup"]{gap:6px;flex-wrap:wrap}
+                    div[data-testid="stRadio"] div[role="radiogroup"] label{background:#102b42;border:1px solid #244d6b;border-radius:18px;padding:5px 12px;margin:0;color:#b8d4e8;font-size:11px;font-weight:700}
+                    div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked){background:#075b8d;border-color:#22b8e6;color:#fff}
+                    div[data-testid="stRadio"] div[role="radiogroup"] label>div:first-child{display:none}
+                    div[data-testid="stRadio"] div[role="radiogroup"] label p{font-size:11px;font-weight:800}
+                    </style>""",unsafe_allow_html=True)
+                    period_home=st.radio("Periode grafik IHSG",list(period_map_home.keys()),index=0,horizontal=True,key="home_ihsg_period",label_visibility="collapsed")
+                    days_home=period_map_home[period_home]
+                    if days_home is not None:
+                        visible_home=chart_home.tail(days_home)
+                    else:
+                        visible_home=chart_home[pd.to_datetime(chart_home.index).year == pd.Timestamp.now().year]
+                    if visible_home.empty:
+                        visible_home=chart_home.tail(7)
+                    latest_home=visible_home.iloc[-1]
+                    prev_home=visible_home.iloc[-2] if len(visible_home)>1 else latest_home
+                    delta_home=(float(latest_home["Close"])/float(prev_home["Close"])-1)*100 if float(prev_home["Close"]) else 0
+                    period_delta_home=(float(visible_home["Close"].iloc[-1])/float(visible_home["Close"].iloc[0])-1)*100 if float(visible_home["Close"].iloc[0]) else 0
+                    latest_date_home=pd.Timestamp(visible_home.index[-1]).strftime("%d %b %Y")
+                    volume_home=latest_home.get("Volume",np.nan)
+                    delta_color_home="#ff5964" if delta_home<0 else "#00d6a3"
+                    delta_icon_home="▼" if delta_home<0 else "▲"
+                    header_html_home=(
+                        '<div style="background:linear-gradient(115deg,#0b2033 0%,#102f49 58%,#0b263c 100%);border:1px solid #245575;border-radius:13px;padding:15px 17px;margin:4px 0 12px;box-shadow:0 8px 22px rgba(0,0,0,.22)">'
+                        '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
+                        '<div><div style="font-size:10px;letter-spacing:1.5px;color:#83c9ee;font-weight:900">IHSG · COMPOSITE INDEX</div>'
+                        f'<div style="font-size:30px;line-height:1.15;font-weight:900;color:#f3f8ff;margin-top:4px">{float(latest_home["Close"]):,.2f}</div>'
+                        f'<div style="color:{delta_color_home};font-size:12px;font-weight:850;margin-top:5px">{delta_icon_home} {delta_home:+.2f}% daily&nbsp;&nbsp; | &nbsp;&nbsp;{period_home} {period_delta_home:+.2f}%</div></div>'
+                        f'<div style="text-align:right"><div style="font-size:9px;color:#83a9c5;letter-spacing:1px">LAST MARKET DATA</div><div style="font-size:13px;font-weight:850;color:#eaf4ff;margin-top:4px">{latest_date_home}</div>'
+                        f'<div style="font-size:10px;color:#83a9c5;margin-top:4px">Source · {_ihsrc_home}</div></div></div></div>'
+                    )
+                    st.markdown(header_html_home,unsafe_allow_html=True)
+
+                    import plotly.graph_objects as go
+                    from plotly.subplots import make_subplots
+                    fig_home=go.Figure()
+                    # Single price panel only: IHSG candlesticks with Bollinger Bands.
+                    fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_UPPER"],mode="lines",line=dict(color="#35a9e8",width=1.25),name="BB Upper"))
+                    fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_LOWER"],mode="lines",line=dict(color="#35a9e8",width=1.25),fill="tonexty",fillcolor="rgba(39,151,218,.10)",name="BB Lower"))
+                    fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_MID"],mode="lines",line=dict(color="#f5bd4f",width=1.4,dash="dot"),name="BB Basis · SMA20"))
+                    fig_home.add_trace(go.Candlestick(x=visible_home.index,open=visible_home["Open"],high=visible_home["High"],low=visible_home["Low"],close=visible_home["Close"],increasing_line_color="#00c896",increasing_fillcolor="#00c896",decreasing_line_color="#ff5964",decreasing_fillcolor="#ff5964",name="IHSG"))
+                    fig_home.update_layout(height=500,margin=dict(l=8,r=18,t=38,b=12),paper_bgcolor="#081a2a",plot_bgcolor="#081a2a",font=dict(color="#9ab6ca",size=10),xaxis_rangeslider_visible=False,showlegend=True,legend=dict(orientation="h",yanchor="bottom",y=1.015,xanchor="left",x=0,font=dict(size=9,color="#a9c6db"),bgcolor="rgba(8,26,42,.7)"),hovermode="x unified")
+                    fig_home.update_xaxes(showgrid=False,zeroline=False,linecolor="#1e4058",tickfont=dict(color="#7898b1",size=9),showspikes=True,spikemode="across",spikesnap="cursor",spikethickness=1,spikecolor="#5da8d1")
+                    fig_home.update_yaxes(side="right",gridcolor="rgba(113,153,181,.13)",zerolinecolor="rgba(113,153,181,.18)",tickfont=dict(color="#7898b1",size=9),tickformat=",.0f",fixedrange=False)
+                    st.plotly_chart(fig_home,use_container_width=True,config={"displayModeBar":True,"displaylogo":False,"scrollZoom":True,"modeBarButtonsToRemove":["select2d","lasso2d"]},theme=None)
+                    ohlc_home=st.columns(4)
+                    for col_box_home,(label_home,value_home) in zip(ohlc_home,[("OPEN",latest_home["Open"]),("HIGH",latest_home["High"]),("LOW",latest_home["Low"]),("CLOSE",latest_home["Close"])]):
+                        with col_box_home:
+                            value_text_home=f"{float(value_home):,.0f}" if pd.notna(value_home) else "N/A"
+                            st.markdown(f'<div style="background:#102b42;border:1px solid #28516c;border-radius:9px;padding:9px 10px;min-height:48px"><div style="font-size:9px;letter-spacing:1px;color:#81a9c4;font-weight:800">{label_home}</div><div style="font-size:13px;color:#f0f7ff;font-weight:900;margin-top:3px">{value_text_home}</div></div>',unsafe_allow_html=True)
+                    st.markdown('<div style="font-size:10px;color:#7795ab;margin:10px 1px 2px">INDICATOR · Bollinger Bands (20, 2σ) · SMA20 sebagai garis tengah. Tampilan hanya menonjolkan pergerakan harga IHSG.</div>',unsafe_allow_html=True)
                 else:
-                    visible_home=chart_home[pd.to_datetime(chart_home.index).year == pd.Timestamp.now().year]
-                if visible_home.empty:
-                    visible_home=chart_home.tail(7)
-                latest_home=visible_home.iloc[-1]
-                prev_home=visible_home.iloc[-2] if len(visible_home)>1 else latest_home
-                delta_home=(float(latest_home["Close"])/float(prev_home["Close"])-1)*100 if float(prev_home["Close"]) else 0
-                period_delta_home=(float(visible_home["Close"].iloc[-1])/float(visible_home["Close"].iloc[0])-1)*100 if float(visible_home["Close"].iloc[0]) else 0
-                latest_date_home=pd.Timestamp(visible_home.index[-1]).strftime("%d %b %Y")
-                volume_home=latest_home.get("Volume",np.nan)
-                delta_color_home="#ef5350" if delta_home<0 else "#00a878"
-                delta_icon_home="▼" if delta_home<0 else "▲"
-                header_html_home=(
-                    '<div class="ah-panel" style="margin-bottom:7px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
-                    '<div><div class="ah-label">IHSG · COMPOSITE INDEX</div>'
-                    f'<div class="ah-big">{float(latest_home["Close"]):,.2f}</div>'
-                    f'<div style="color:{delta_color_home};font-size:13px;font-weight:850">{delta_icon_home} {delta_home:+.2f}% · {period_home} {period_delta_home:+.2f}%</div></div>'
-                    f'<div style="text-align:right"><div class="ah-small">DATA TERAKHIR</div><div style="font-size:12px;font-weight:800;color:#eaf4ff">{latest_date_home}</div>'
-                    f'<div class="ah-small">Sumber: {_ihsrc_home}</div></div></div></div>'
-                )
-                st.markdown(header_html_home,unsafe_allow_html=True)
-                import plotly.graph_objects as go
-                fig_home=go.Figure()
-                # Upper/lower envelope with a subtle fill; center line is the 20-period SMA.
-                fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_UPPER"],mode="lines",line=dict(color="rgba(66,165,245,.85)",width=1),name="BB Upper"))
-                fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_LOWER"],mode="lines",line=dict(color="rgba(66,165,245,.85)",width=1),fill="tonexty",fillcolor="rgba(66,165,245,.10)",name="BB Lower"))
-                fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_MID"],mode="lines",line=dict(color="#f5c451",width=1,dash="dot"),name="BB Basis (SMA20)"))
-                fig_home.add_trace(go.Candlestick(
-                    x=visible_home.index,open=visible_home["Open"],high=visible_home["High"],
-                    low=visible_home["Low"],close=visible_home["Close"],
-                    increasing_line_color="#00a878",increasing_fillcolor="#00a878",
-                    decreasing_line_color="#ef5350",decreasing_fillcolor="#ef5350",name="IHSG"
-                ))
-                fig_home.update_layout(height=330,margin=dict(l=5,r=12,t=8,b=5),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",font=dict(color="#91a8bb",size=10),xaxis_rangeslider_visible=False,showlegend=True,legend=dict(orientation="h",yanchor="bottom",y=1.01,xanchor="left",x=0,font=dict(size=9)))
-                fig_home.update_xaxes(showgrid=False,zeroline=False)
-                fig_home.update_yaxes(side="right",gridcolor="rgba(145,168,187,.14)",zeroline=False,tickformat=",.0f")
-                st.plotly_chart(fig_home,use_container_width=True,config={"displayModeBar":False,"scrollZoom":True})
-                st.caption("Bollinger Bands: periode 20, deviasi 2σ. Garis tengah = SMA20; pita atas/bawah membantu membaca volatilitas dan posisi harga relatif terhadap rentang statistik.")
-                ohlc_home=st.columns(5)
-                for col_box_home,(label_home,value_home) in zip(ohlc_home,[("O",latest_home["Open"]),("H",latest_home["High"]),("L",latest_home["Low"]),("C",latest_home["Close"]),("VOL",volume_home)]):
-                    with col_box_home:
-                        value_text_home=f"{float(value_home):,.0f}" if pd.notna(value_home) else "N/A"
-                        st.markdown(f'<div class="ah-tile"><div class="ah-meta">{label_home}</div><div class="ah-price" style="font-size:12px">{value_text_home}</div></div>',unsafe_allow_html=True)
-            else:
-                st.caption("Grafik candlestick IHSG belum tersedia karena data OHLC tidak lengkap.")
-        except Exception as e:
-            st.caption(f"Grafik candlestick IHSG belum tersedia: {str(e)[:120]}")
+                    st.caption("Grafik candlestick IHSG belum tersedia karena data OHLC tidak lengkap.")
+            except Exception as e:
+                st.caption(f"Grafik candlestick IHSG belum tersedia: {str(e)[:120]}")
     with market_cols[1]:
         st.markdown('<div class="ah-panel"><div class="ah-label">MARKET BREADTH · SNAPSHOT</div><div style="display:flex;gap:12px;margin:8px 0"><div><div class="ah-small">ADV</div><div class="ah-big" style="color:#20c997">'+str(adv_home)+'</div></div><div><div class="ah-small">DEC</div><div class="ah-big" style="color:#ef6574">'+str(dec_home)+'</div></div><div><div class="ah-small">FLAT</div><div class="ah-big">'+str(flat_home)+'</div></div></div><div class="ah-small">Above MA20: '+(f"{above20_home:.1f}%" if above20_home is not None else "N/A")+'</div></div>',unsafe_allow_html=True)
         if adv_home+dec_home+flat_home:
