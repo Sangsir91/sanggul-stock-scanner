@@ -3213,6 +3213,7 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
     daily_col_home,swing_col_home=st.columns(2,gap="medium")
     chart_studies_home=[
         "MASimple@tv-basicstudies",
+        "BB@tv-basicstudies",
         "Volume@tv-basicstudies",
         "MACD@tv-basicstudies",
         "RSI@tv-basicstudies",
@@ -3228,7 +3229,7 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
         with st.container(border=True):
             st.markdown(card_html,unsafe_allow_html=True)
             with st.expander(f"Buka Chart TradingView · {symbol} · {chart_label}",expanded=False):
-                st.caption(f"Timeframe {interval} · Candlestick + Volume + MACD (12,26,9) + RSI (14)")
+                st.caption(f"Timeframe {interval} · Candlestick + Bollinger Bands (20,2) + Volume + MACD (12,26,9) + RSI (14). Bollinger Bands adalah zona dinamis volatilitas, bukan level support/resistance pasti.")
                 tradingview_chart(symbol,interval=interval,height=610,theme="dark",studies=chart_studies_home)
 
     with daily_col_home:
