@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.36.2 PRO · MULTI-TIMEFRAME 4-QUADRANT MAP · SIMPLE 600"
+APP_VERSION = "V11.36.3 PRO · MULTI-TIMEFRAME RESAMPLE FIX · SIMPLE 600"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -690,7 +690,7 @@ def build_multi_timeframe_quadrant(tickers):
         line=series.ewm(span=12,adjust=False).mean()-series.ewm(span=26,adjust=False).mean()
         signal=line.ewm(span=9,adjust=False).mean()
         return line,signal,line-signal
-    configs=[("DAILY","D",220,20,50,100),("WEEKLY","W-FRI",100,20,50,100),("MONTHLY","M",110,20,50,100)]
+    configs=[("DAILY","D",220,20,50,100),("WEEKLY","W-FRI",100,20,50,100),("MONTHLY","ME",110,20,50,100)]
     for ticker in tickers:
         raw=load_data(str(ticker),period="10y",interval="1d")
         if raw is None or raw.empty or not {"Open","High","Low","Close","Volume"}.issubset(raw.columns):
@@ -700,9 +700,15 @@ def build_multi_timeframe_quadrant(tickers):
         raw=raw.loc[~raw.index.isna()].sort_index()
         if raw.empty: continue
         for tf,freq,minbars,w1,w2,w3 in configs:
-            if tf=="DAILY": d=raw.copy()
-            else:
-                d=raw.resample(freq).agg({"Open":"first","High":"max","Low":"min","Close":"last","Volume":"sum"}).dropna(subset=["Close"])
+            try:
+                if tf=="DAILY":
+                    d=raw.copy()
+                else:
+                    # Pandas 3.x removed the legacy month-end alias "M"; use "ME".
+                    d=raw.resample(freq).agg({"Open":"first","High":"max","Low":"min","Close":"last","Volume":"sum"}).dropna(subset=["Close"])
+            except (ValueError, TypeError, KeyError):
+                # A bad/incompatible timeframe must not abort the remaining tickers.
+                continue
             if len(d)<minbars: continue
             c=pd.to_numeric(d["Close"],errors="coerce")
             ma20=c.rolling(w1,min_periods=w1).mean(); ma50=c.rolling(w2,min_periods=w2).mean(); ma100=c.rolling(w3,min_periods=w3).mean()
@@ -723,7 +729,7 @@ def build_multi_timeframe_quadrant(tickers):
             if pd.notna(ret20): mom_bits.append(float(np.clip(50+ret20*2,0,100)))
             momentum=float(np.mean(mom_bits)) if mom_bits else np.nan
             if pd.isna(trend) or pd.isna(momentum): continue
-            records.append({"Ticker":str(ticker),"Timeframe":tf,"TrendScore":round(trend,1),"MomentumScore":round(momentum,1),"Close":last_close,"RSI":float(rv) if pd.notna(rv) else np.nan,"Return20":ret20,"Return60":ret60,"Bars":len(d),"DataDate":pd.Timestamp(d.index[-1]).strftime("%Y-%m-%d")})
+            records.append({"Ticker":str(ticker),"Timeframe":tf,"TrendScore":round(trend,1),"MomentumScore":round(momentum,1),"Close":last_close,"RSI":float(rv) if pd.notna(rv) else np.nan,"Return20":ret20,"Return60":ret60,"Bars":len(d),"DataDate":pd.Timestamp(raw.index[-1]).strftime("%Y-%m-%d")})
     if not records: return pd.DataFrame()
     out=pd.DataFrame(records)
     for tf in ["DAILY","WEEKLY","MONTHLY"]:
@@ -2584,7 +2590,7 @@ def paper_quant_metrics(ledger):
 # Main application masthead is replaced by the always-visible panorama hero below.
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.36.2 PRO · MULTI-TIMEFRAME 4-QUADRANT MAP · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.36.3 PRO · MULTI-TIMEFRAME RESAMPLE FIX · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
