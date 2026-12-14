@@ -1,4 +1,4 @@
-import os, json, glob, urllib.parse, urllib.request, base64
+import os, json, glob, urllib.parse, urllib.request, base64, sqlite3
 from datetime import datetime
 try:
     from zoneinfo import ZoneInfo
@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.32.8 PRO · HERO IMAGE PATH FALLBACK · BRIGHT LAKE TOBA · SIMPLE 600"
+APP_VERSION = "V11.33.0 PRO · Q2 TO Q1 TOP 10 DASHBOARD · QUADRANT MIGRATION · SIMPLE 600"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -2994,16 +2994,47 @@ if mode == "🧭 Matriks 4 Kuadran":
                 q["PotentialMove"]=q["DistanceToBoundary"]<=8
                 q["PotentialDirection"]=np.where(q["QTrendScore"]>=t_cut,"berpotensi III → I jika momentum pulih","berpotensi IV → II jika momentum membaik")
                 q.loc[q["QMomentumScore"]>=m_cut,"PotentialDirection"]=np.where(q.loc[q["QMomentumScore"]>=m_cut,"QTrendScore"]<t_cut,"berpotensi II → I jika struktur tren menguat","berpotensi III → I jika momentum menguat")
-                # Capture in-session movement only when the snapshot changes.
-                signature_q=f"{len(q)}|{q['Ticker'].astype(str).sort_values().str.cat(sep=',')}|{round(float(q['QMomentumScore'].fillna(0).sum()),2)}|{round(float(q['QTrendScore'].fillna(0).sum()),2)}"
-                prior_q=st.session_state.get("quadrant_previous_positions")
+                # Persistent quadrant migration tracker: save a snapshot at most once every 15 minutes.
+                # SQLite is local to the app runtime; CSV export is provided for user-controlled backup.
+                qdb_path=os.path.join(BASE_DIR,"quadrant_migration_history.sqlite3")
+                qdb=sqlite3.connect(qdb_path)
+                qdb.execute("""CREATE TABLE IF NOT EXISTS quadrant_snapshots (
+                    snapshot_id INTEGER, captured_at TEXT, ticker TEXT, quadrant TEXT,
+                    trend_score REAL, momentum_score REAL, close_price REAL,
+                    PRIMARY KEY(snapshot_id,ticker))""")
+                qdb.execute("CREATE INDEX IF NOT EXISTS idx_quad_ticker_time ON quadrant_snapshots(ticker,captured_at)")
+                last_row=qdb.execute("SELECT snapshot_id, MAX(captured_at) FROM quadrant_snapshots GROUP BY snapshot_id ORDER BY MAX(captured_at) DESC LIMIT 1").fetchone()
+                now_q=datetime.now().astimezone()
+                should_capture=(last_row is None)
+                if last_row is not None:
+                    try:
+                        last_time_q=datetime.fromisoformat(last_row[1])
+                        should_capture=(now_q-last_time_q).total_seconds()>=900
+                    except Exception:
+                        should_capture=True
+                if should_capture:
+                    next_id=int(qdb.execute("SELECT COALESCE(MAX(snapshot_id),0)+1 FROM quadrant_snapshots").fetchone()[0])
+                    captured_q=now_q.isoformat(timespec="seconds")
+                    payload_q=[]
+                    for _,row_q in q.iterrows():
+                        close_q=pd.to_numeric(pd.Series([row_q.get("Close",row_q.get("CurrentPrice",np.nan))]),errors="coerce").iloc[0]
+                        payload_q.append((next_id,captured_q,str(row_q["Ticker"]),str(row_q["Quadrant"]),float(row_q["QTrendScore"]),float(row_q["QMomentumScore"]),None if pd.isna(close_q) else float(close_q)))
+                    qdb.executemany("INSERT OR REPLACE INTO quadrant_snapshots VALUES (?,?,?,?,?,?,?)",payload_q)
+                    qdb.commit()
+                latest_ids_q=[r[0] for r in qdb.execute("SELECT DISTINCT snapshot_id FROM quadrant_snapshots ORDER BY snapshot_id DESC LIMIT 2").fetchall()]
                 changed_q=pd.DataFrame()
-                if prior_q and prior_q.get("signature")!=signature_q:
-                    prev_map=prior_q.get("positions",{})
-                    q["PreviousQuadrant"]=q["Ticker"].astype(str).map(prev_map)
+                if len(latest_ids_q)>=2:
+                    latest_map_q=dict(qdb.execute("SELECT ticker,quadrant FROM quadrant_snapshots WHERE snapshot_id=?",(latest_ids_q[0],)).fetchall())
+                    previous_map_q=dict(qdb.execute("SELECT ticker,quadrant FROM quadrant_snapshots WHERE snapshot_id=?",(latest_ids_q[1],)).fetchall())
+                    q["PreviousQuadrant"]=q["Ticker"].astype(str).map(previous_map_q)
                     changed_q=q[q["PreviousQuadrant"].notna() & (q["PreviousQuadrant"]!=q["Quadrant"])].copy()
-                st.session_state["quadrant_previous_positions"]={"signature":signature_q,"positions":dict(zip(q["Ticker"].astype(str),q["Quadrant"].astype(str)))}
-                metric_strip([("Universe terklasifikasi",str(len(q))),("Kuadran I",str((q["Quadrant"]=="I").sum())),("Berpotensi bergeser",str(q["PotentialMove"].sum())),("Berubah sejak snapshot sesi",str(len(changed_q)))])
+                    q["MigrationStatus"]=np.where(q["PreviousQuadrant"].isna(),"NEW / NO BASELINE",np.where(q["PreviousQuadrant"]==q["Quadrant"],"STAYED",q["PreviousQuadrant"]+" → "+q["Quadrant"]))
+                else:
+                    q["PreviousQuadrant"]=np.nan
+                    q["MigrationStatus"]="BASELINE SNAPSHOT"
+                qhist=pd.read_sql_query("SELECT snapshot_id,captured_at,ticker,quadrant,trend_score,momentum_score,close_price FROM quadrant_snapshots ORDER BY snapshot_id,ticker",qdb)
+                qdb.close()
+                metric_strip([("Universe terklasifikasi",str(len(q))),("Kuadran I",str((q["Quadrant"]=="I").sum())),("Berpotensi bergeser",str(q["PotentialMove"].sum())),("Migrasi sejak snapshot",str(len(changed_q)))])
                 st.caption(f"Sumbu X: {trend_basis}. Sumbu Y: {momentum_basis}. Garis silang memakai median universe saat ini (tren {t_cut:.1f}; momentum {m_cut:.1f}); posisi dapat berubah ketika universe atau data berubah.")
                 import plotly.graph_objects as go
                 fig_q=go.Figure()
@@ -3027,15 +3058,134 @@ if mode == "🧭 Matriks 4 Kuadran":
                         if part.empty: st.caption("Belum ada kandidat dengan data memadai pada kuadran ini.")
                         else: show_table(part,[c for c in ["Ticker","Close","TechnicalScore","Return20D","Return60D","MA20","MA50","MA200","RSI","MACD","QTrendScore","QMomentumScore"] if c in part.columns],f"KANDIDAT KUADRAN {dict(I=1,II=2,III=3,IV=4)[quad]}")
                 st.markdown("### Kandidat yang berpotensi berpindah kuadran")
-                movers=q[q["PotentialMove"]].sort_values("DistanceToBoundary").copy()
-                if movers.empty:
-                    st.info("Belum ada kandidat yang cukup dekat dengan garis batas median untuk diberi status berpotensi berpindah.")
+                movers=q[q["Quadrant"]!="I"].copy()
+                # Rank all non-Q1 quadrants by technical proximity to Q1, not by source quadrant.
+                # Q2 needs trend recovery; Q3 needs momentum recovery; Q4 needs both dimensions
+                # to improve, so it receives a larger combined distance naturally.
+                trend_gap=(t_cut-pd.to_numeric(movers["QTrendScore"],errors="coerce")).clip(lower=0)
+                momentum_gap=(m_cut-pd.to_numeric(movers["QMomentumScore"],errors="coerce")).clip(lower=0)
+                movers["_TrendGap"]=trend_gap
+                movers["_MomentumGap"]=momentum_gap
+                movers["_Q1Gap"]=np.sqrt(trend_gap.pow(2)+momentum_gap.pow(2))
+                movers["_Q1GapMax"]=pd.concat([trend_gap,momentum_gap],axis=1).max(axis=1)
+                rsi_all=pd.to_numeric(movers.get("RSI",pd.Series(index=movers.index,dtype=float)),errors="coerce")
+                ret20_all=pd.to_numeric(movers.get("Return20D",pd.Series(index=movers.index,dtype=float)),errors="coerce")
+                macd_all=pd.to_numeric(movers.get("MACD",pd.Series(index=movers.index,dtype=float)),errors="coerce")
+                macdsig_all=pd.to_numeric(movers.get("MACDsig",pd.Series(index=movers.index,dtype=float)),errors="coerce")
+                macd_bull=(macd_all>macdsig_all) | ((macdsig_all.isna()) & (macd_all>0))
+                # Require a near-Q1 technical location and at least one independent sign
+                # of improving price momentum. No candidates are forced into the Top 10.
+                improving=(ret20_all>0) | (rsi_all>=50) | macd_bull
+                eligible=movers[(movers["_Q1Gap"]<=25)&(movers["_Q1GapMax"]<=20)&improving].copy()
+                if not eligible.empty:
+                    ret_rank=pd.to_numeric(eligible.get("Return20D",pd.Series(index=eligible.index,dtype=float)),errors="coerce").rank(pct=True).fillna(0.5)
+                    rsi_eligible=pd.to_numeric(eligible.get("RSI",pd.Series(index=eligible.index,dtype=float)),errors="coerce")
+                    rsi_score=(100-(rsi_eligible-60).abs()).clip(0,100).fillna(40)/100
+                    macd_eligible=pd.to_numeric(eligible.get("MACD",pd.Series(index=eligible.index,dtype=float)),errors="coerce")
+                    macdsig_eligible=pd.to_numeric(eligible.get("MACDsig",pd.Series(index=eligible.index,dtype=float)),errors="coerce")
+                    macd_score=((macd_eligible>macdsig_eligible) | ((macdsig_eligible.isna())&(macd_eligible>0))).astype(float)
+                    eligible["_Priority"]=(
+                        (100-eligible["_Q1Gap"].clip(0,100))*0.40
+                        + eligible["QTrendScore"].fillna(0)*0.15
+                        + eligible["QMomentumScore"].fillna(0)*0.15
+                        + ret_rank*15
+                        + rsi_score*10
+                        + macd_score*5
+                    )
+                    eligible=eligible.sort_values(["_Priority","_Q1Gap"],ascending=[False,True])
+                top_q1=eligible.head(10).copy()
+                st.markdown("""
+                <div style="background:linear-gradient(110deg,#09253a,#103b55);border:1px solid #28708f;border-radius:13px;padding:13px 15px;margin:5px 0 10px">
+                  <div style="font-size:14px;font-weight:900;color:#f1f8ff;letter-spacing:.3px">TOP 10 · POTENSI MENUJU KUADRAN I</div>
+                  <div style="font-size:11px;color:#d1e3f0;margin-top:4px">Kandidat dapat berasal dari Kuadran II, III, maupun IV. Peringkat mempertimbangkan jarak ke batas Kuadran I dan konfirmasi momentum teknikal. Bukan prediksi pasti atau sinyal BUY.</div>
+                </div>
+                """,unsafe_allow_html=True)
+                if top_q1.empty:
+                    st.info("Belum ada saham di Kuadran II, III, atau IV yang memenuhi kriteria teknikal menuju Kuadran I. Kandidat tidak dipaksakan.")
                 else:
-                    show_table(movers,[c for c in ["Ticker","Quadrant","QuadrantName","PotentialDirection","DistanceToBoundary","QMomentumScore","QTrendScore","Return20D","Return60D","RSI"] if c in movers.columns],"Potential quadrant movers")
+                    st.caption(f"Menampilkan {len(top_q1)} kandidat prioritas dari {len(eligible)} saham yang lolos kriteria menuju Kuadran I.")
+                    card_cols=st.columns(3,gap="small")
+                    quadrant_badges={"II":("#493b19","#ffd36e","#a27b2e"),"III":("#123b55","#8bd5ff","#2588b9"),"IV":("#4b2028","#ff9aa3","#a94450")}
+                    for card_i,(_,card_row) in enumerate(top_q1.iterrows()):
+                        ticker_card=str(card_row.get("Ticker","-"))
+                        px_card=card_row.get("Close",card_row.get("CurrentPrice",np.nan))
+                        try: px_label=f"{float(px_card):,.0f}" if pd.notna(px_card) else "N/A"
+                        except Exception: px_label="N/A"
+                        rsi_card=pd.to_numeric(pd.Series([card_row.get("RSI",np.nan)]),errors="coerce").iloc[0]
+                        ret_card=pd.to_numeric(pd.Series([card_row.get("Return20D",np.nan)]),errors="coerce").iloc[0]
+                        trend_card=float(card_row.get("QTrendScore",0) or 0)
+                        mom_card=float(card_row.get("QMomentumScore",0) or 0)
+                        dist_card=float(card_row.get("_Q1Gap",np.nan))
+                        quad_card=str(card_row.get("Quadrant","-"))
+                        badge_bg,badge_fg,badge_border=quadrant_badges.get(quad_card,("#263746","#ffffff","#506070"))
+                        reasons_card=[]
+                        if pd.notna(rsi_card):
+                            reasons_card.append(f"RSI {rsi_card:.0f}: {'momentum positif' if rsi_card>=50 else 'momentum mulai pulih'}")
+                        if pd.notna(ret_card):
+                            reasons_card.append(f"Return 20D {ret_card:+.1f}%")
+                        if pd.notna(card_row.get("MACD",np.nan)):
+                            if pd.notna(card_row.get("MACDsig",np.nan)):
+                                reasons_card.append("MACD di atas signal" if float(card_row["MACD"])>float(card_row["MACDsig"]) else "MACD belum di atas signal")
+                            else:
+                                reasons_card.append("MACD positif" if float(card_row["MACD"])>0 else "MACD negatif")
+                        if quad_card=="II":
+                            transition_label="Perlu penguatan struktur tren"
+                        elif quad_card=="III":
+                            transition_label="Perlu pemulihan momentum"
+                        else:
+                            transition_label="Perlu pemulihan tren dan momentum"
+                        reason_html="".join([f'<div style="font-size:11px;color:#e0edf7;margin-top:5px;line-height:1.35">• {reason}</div>' for reason in reasons_card[:3]])
+                        with card_cols[card_i%3]:
+                            st.markdown(f"""
+                            <div style="background:linear-gradient(145deg,#0c2437,#0a1b2a);border:1px solid #2b607b;border-radius:12px;padding:11px 12px;margin:5px 0 8px;min-height:190px">
+                              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                                <div style="font-size:23px;font-weight:950;color:#ffffff;letter-spacing:.4px">{ticker_card}</div>
+                                <span style="background:{badge_bg};color:{badge_fg};border:1px solid {badge_border};border-radius:20px;padding:5px 9px;font-size:11px;font-weight:950;letter-spacing:.3px">KUADRAN {quad_card}</span>
+                              </div>
+                              <div style="font-size:17px;font-weight:900;color:#f1f7ff;margin-top:8px">{px_label}</div>
+                              <div style="font-size:11px;color:#c8dceb;margin-top:4px;line-height:1.35">Trend {trend_card:.1f} · Momentum {mom_card:.1f} · WATCH Q{quad_card} → Q1</div>
+                              <div style="font-size:12px;font-weight:900;color:#ffffff;margin-top:10px">Alasan potensi penguatan</div>
+                              {reason_html}
+                              <div style="font-size:10px;color:#ffdc86;margin-top:9px;line-height:1.35;font-weight:650">{transition_label}. Perlu konfirmasi harga dan struktur tren.</div>
+                            </div>
+                            """,unsafe_allow_html=True)
+                other_movers=movers[~movers.index.isin(top_q1.index)].copy()
+                with st.expander(f"Lihat kandidat lainnya ({len(other_movers)} saham) · semua kuadran selain I",expanded=False):
+                    if other_movers.empty:
+                        st.caption("Tidak ada kandidat tambahan pada snapshot ini.")
+                    else:
+                        show_table(other_movers,[c for c in ["Ticker","Quadrant","QuadrantName","DistanceToBoundary","QTrendScore","QMomentumScore","Return20D","Return60D","RSI"] if c in other_movers.columns],"Other potential Q1 movers")
+                st.markdown("### Quadrant Migration Tracker")
+                st.caption("Merekam posisi kuadran per snapshot, maksimal sekali setiap 15 menit ketika menu ini dibuka dan data tersedia. Migrasi dihitung dengan membandingkan dua snapshot tersimpan terakhir.")
                 if not changed_q.empty:
-                    st.markdown("### Perubahan posisi sejak snapshot sebelumnya dalam sesi ini")
-                    show_table(changed_q,[c for c in ["Ticker","PreviousQuadrant","Quadrant","QuadrantName","QMomentumScore","QTrendScore"] if c in changed_q.columns],"Observed quadrant changes")
-                st.caption("Catatan metodologi: kuadran bersifat relatif terhadap median universe yang sedang dianalisis. Daftar kandidat dan perpindahan potensial diperbarui saat snapshot/scan berubah. Tanpa snapshot historis lintas sesi, sistem tidak mengklaim riwayat perpindahan antarhari.")
+                    st.success(f"{len(changed_q)} saham berpindah kuadran dibanding snapshot tersimpan sebelumnya.")
+                    show_table(changed_q,[c for c in ["Ticker","PreviousQuadrant","Quadrant","QuadrantName","MigrationStatus","QTrendScore","QMomentumScore","Close"] if c in changed_q.columns],"Latest quadrant migrations")
+                elif len(latest_ids_q)>=2:
+                    st.info("Tidak ada perpindahan kuadran pada dua snapshot tersimpan terakhir.")
+                else:
+                    st.info("Snapshot dasar sudah dibuat. Perpindahan akan terdeteksi setelah tersedia snapshot berikutnya (minimal 15 menit dan menu dibuka kembali).")
+                if not qhist.empty:
+                    hist_counts=qhist.groupby(["snapshot_id","quadrant"]).size().unstack(fill_value=0).reset_index()
+                    for _quad in ["I","II","III","IV"]:
+                        if _quad not in hist_counts.columns: hist_counts[_quad]=0
+                    hist_counts=hist_counts.sort_values("snapshot_id")
+                    import plotly.graph_objects as go
+                    fig_mig=go.Figure()
+                    _qcolors={"I":"#00c896","II":"#f5bd4f","III":"#35a9e8","IV":"#ff5964"}
+                    for _quad in ["I","II","III","IV"]:
+                        fig_mig.add_trace(go.Scatter(x=hist_counts["snapshot_id"],y=hist_counts[_quad],mode="lines+markers",name=f"Kuadran {_quad}",line=dict(color=_qcolors[_quad],width=2)))
+                    fig_mig.update_layout(height=260,margin=dict(l=10,r=10,t=25,b=10),paper_bgcolor="#081a2a",plot_bgcolor="#081a2a",font=dict(color="#eaf4ff",size=10),xaxis_title="Snapshot tersimpan",yaxis_title="Jumlah saham",legend=dict(orientation="h",y=1.12))
+                    st.plotly_chart(fig_mig,use_container_width=True,config={"displaylogo":False})
+                    _hist_tickers=sorted(qhist["ticker"].dropna().astype(str).unique().tolist())
+                    if _hist_tickers:
+                        _selected_ticker=st.selectbox("Lihat histori satu saham",_hist_tickers,key="quadrant_history_ticker")
+                        _one_hist=qhist[qhist["ticker"]==_selected_ticker].sort_values("snapshot_id")
+                        _one_hist=_one_hist.drop_duplicates("snapshot_id",keep="last")
+                        if not _one_hist.empty:
+                            _one_hist["snapshot_label"]=pd.to_datetime(_one_hist["captured_at"],errors="coerce").dt.strftime("%d %b %H:%M")
+                            st.dataframe(_one_hist[["snapshot_label","quadrant","trend_score","momentum_score","close_price"]].rename(columns={"snapshot_label":"Waktu","quadrant":"Kuadran","trend_score":"Trend Score","momentum_score":"Momentum Score","close_price":"Harga"}),use_container_width=True,hide_index=True)
+                    st.download_button("Unduh backup histori kuadran (CSV)",qhist.to_csv(index=False).encode("utf-8-sig"),file_name="anak_hasian_quadrant_migration_history.csv",mime="text/csv")
+                st.caption("Catatan: garis batas kuadran memakai median universe saat ini sehingga posisi historis dapat dipengaruhi perubahan komposisi universe. Database SQLite tersimpan di filesystem runtime aplikasi; pada layanan cloud, data lokal dapat hilang saat instance/redeploy diganti. Unduh CSV secara berkala untuk backup. Ini adalah tracker perpindahan, bukan probabilitas prediksi atau sinyal BUY/SELL.")
     st.stop()
 
 
