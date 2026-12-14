@@ -1,4 +1,4 @@
-import os, json, glob, urllib.parse, urllib.request, base64, sqlite3
+import os, json, glob, urllib.parse, urllib.request, base64, sqlite3, html
 from datetime import datetime
 try:
     from zoneinfo import ZoneInfo
@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.36.5 PRO · SOFT COLOR STOCK CARDS · MULTI-TIMEFRAME"
+APP_VERSION = "V11.39.1 PRO · QUANT RANKING CARDS"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1976,6 +1976,101 @@ def sector_opportunity(df):
     g['SectorOpportunityScore']=g['AvgOpportunity']*0.45+g['AvgSetup']*0.25+g['AvgQuality']*0.20+g['AvgRR']*2*0.10
     return g.sort_values(['SectorOpportunityScore','ReadyPct'],ascending=False)
 
+def build_sector_rotation_intelligence(snapshot, ihsg_ret20=None, ihsg_ret60=None):
+    """Cross-sectional sector diagnostics from the loaded stock snapshot only."""
+    if snapshot is None or snapshot.empty or "Ticker" not in snapshot.columns:
+        return pd.DataFrame(), pd.DataFrame()
+    x=snapshot.copy()
+    for c in ["Close","CurrentPrice","Volume","MA20","MA50","MA200","Return20D","Return60D","ChangePct","DailyChangePct","VolumeRatio"]:
+        if c in x.columns: x[c]=pd.to_numeric(x[c],errors="coerce")
+    pxcol="CurrentPrice" if "CurrentPrice" in x.columns else "Close"
+    x["_PX"]=pd.to_numeric(x.get(pxcol,pd.Series(np.nan,index=x.index)),errors="coerce")
+    x=x[x["_PX"].gt(0)].copy()
+    if x.empty: return pd.DataFrame(), pd.DataFrame()
+    x["Sector"]=x["Ticker"].astype(str).str.upper().map(sector_of)
+    x["AboveMA20"]=np.where(x["MA20"].notna(),x["_PX"]>x["MA20"],np.nan) if "MA20" in x.columns else np.nan
+    x["AboveMA50"]=np.where(x["MA50"].notna(),x["_PX"]>x["MA50"],np.nan) if "MA50" in x.columns else np.nan
+    x["AboveMA200"]=np.where(x["MA200"].notna(),x["_PX"]>x["MA200"],np.nan) if "MA200" in x.columns else np.nan
+    rows=[]
+    for sec,g in x.groupby("Sector",dropna=False):
+        r20=pd.to_numeric(g.get("Return20D",pd.Series(np.nan,index=g.index)),errors="coerce").dropna()
+        r60=pd.to_numeric(g.get("Return60D",pd.Series(np.nan,index=g.index)),errors="coerce").dropna()
+        m20=pd.Series(g["AboveMA20"]).dropna(); m50=pd.Series(g["AboveMA50"]).dropna(); m200=pd.Series(g["AboveMA200"]).dropna()
+        daily_col=next((c for c in ["ChangePct","DailyChangePct"] if c in g.columns),None)
+        daily=pd.to_numeric(g[daily_col],errors="coerce").dropna() if daily_col else pd.Series(dtype=float)
+        rs20=(float(r20.median())-ihsg_ret20) if len(r20) and ihsg_ret20 is not None and np.isfinite(ihsg_ret20) else np.nan
+        rs60=(float(r60.median())-ihsg_ret60) if len(r60) and ihsg_ret60 is not None and np.isfinite(ihsg_ret60) else np.nan
+        breadth20=float(m20.mean()*100) if len(m20) else np.nan
+        breadth50=float(m50.mean()*100) if len(m50) else np.nan
+        breadth200=float(m200.mean()*100) if len(m200) else np.nan
+        if len(r20)<3 or len(m20)<3:
+            cls="Insufficient Data"
+        elif rs20>0 and breadth20>=55 and (not np.isfinite(rs60) or rs60>=0):
+            cls="Leading"
+        elif rs20>0 and breadth20>=45:
+            cls="Improving"
+        elif np.isfinite(rs60) and rs60>0 and (rs20<=0 or breadth20<50):
+            cls="Weakening"
+        elif rs20<0 and (not np.isfinite(rs60) or rs60<0) and breadth20<45:
+            cls="Lagging"
+        else:
+            cls="Mixed"
+        rows.append({"Sector":str(sec),"Stocks":int(g["Ticker"].nunique()),"Return 20D %":float(r20.median()) if len(r20) else np.nan,"Return 60D %":float(r60.median()) if len(r60) else np.nan,"Relative Strength 20D vs IHSG":rs20,"Relative Strength 60D vs IHSG":rs60,"Breadth Above MA20 %":breadth20,"Breadth Above MA50 %":breadth50,"Breadth Above MA200 %":breadth200,"Daily Advancers %":float((daily>0).mean()*100) if len(daily) else np.nan,"Classification":cls,"Coverage 20D":int(len(r20)),"Coverage MA20":int(len(m20))})
+    out=pd.DataFrame(rows)
+    if out.empty: return out,x
+    components=[]
+    for col in ["Relative Strength 20D vs IHSG","Relative Strength 60D vs IHSG","Breadth Above MA20 %","Breadth Above MA50 %"]:
+        vals=pd.to_numeric(out[col],errors="coerce")
+        components.append(vals.rank(pct=True,ascending=True)*100)
+    comp=pd.concat(components,axis=1)
+    out["Rotation Score"]=comp.mean(axis=1,skipna=True).round(1)
+    out["Rotation Rank"]=out["Rotation Score"].rank(method="min",ascending=False).astype("Int64")
+    out=out.sort_values(["Rotation Score","Stocks"],ascending=[False,False],na_position="last").reset_index(drop=True)
+    return out,x
+
+
+def build_advanced_quant_ranking(snapshot):
+    """Transparent technical-only cross-sectional ranking; does not alter legacy ranks/gates."""
+    if snapshot is None or snapshot.empty or "Ticker" not in snapshot.columns:
+        return pd.DataFrame()
+    x=snapshot.copy().reset_index(drop=True)
+    numeric=["Close","CurrentPrice","MA20","MA50","MA200","RSI","MACD","Return20D","Return60D","VolumeRatio","RR","RiskPct","RiskATRMultiple","QualityScore","SetupScore","OpportunityScore"]
+    for c in numeric:
+        if c in x.columns: x[c]=pd.to_numeric(x[c],errors="coerce")
+        else: x[c]=np.nan
+    px=x["CurrentPrice"].where(x["CurrentPrice"].gt(0),x["Close"])
+    trend_raw=(px.gt(x["MA20"]).astype(float)+x["MA20"].gt(x["MA50"]).astype(float)+x["MA50"].gt(x["MA200"]).astype(float))/3*100
+    rsi=x["RSI"]
+    rsi_score=(100-(rsi-57.5).abs()*3.2).clip(0,100)
+    macd_score=np.where(x["MACD"].notna(),np.where(x["MACD"]>0,75,35),np.nan)
+    mom_raw=pd.concat([rsi_score,pd.Series(macd_score,index=x.index),((x["Return20D"].rank(pct=True)*100).where(x["Return20D"].notna()))],axis=1).mean(axis=1,skipna=True)
+    rs_raw=pd.concat([x["Return20D"].rank(pct=True)*100,x["Return60D"].rank(pct=True)*100],axis=1).mean(axis=1,skipna=True)
+    vol=x["VolumeRatio"]
+    vol_raw=np.where(vol.between(1.0,3.0),90,np.where(vol.between(.7,4.0),65,np.where(vol.gt(0),35,np.nan)))
+    risk_pct=x["RiskPct"]
+    risk_raw=(100-(risk_pct.clip(lower=0)*4)).clip(0,100)
+    rr_raw=(x["RR"].clip(0,4)/4*100)
+    atr_raw=(100-(x["RiskATRMultiple"].clip(lower=0)*22)).clip(0,100)
+    risk_score=pd.concat([risk_raw,rr_raw,atr_raw],axis=1).mean(axis=1,skipna=True)
+    parts=pd.DataFrame({"TrendScoreQ":trend_raw,"MomentumScoreQ":mom_raw,"RelativeStrengthScoreQ":rs_raw,"VolumeScoreQ":pd.Series(vol_raw,index=x.index),"RiskScoreQ":risk_score})
+    weights={"TrendScoreQ":.25,"MomentumScoreQ":.25,"RelativeStrengthScoreQ":.20,"VolumeScoreQ":.10,"RiskScoreQ":.20}
+    weighted=parts.mul(pd.Series(weights),axis=1)
+    coverage=parts.notna().mul(pd.Series(weights),axis=1).sum(axis=1)*100
+    x["QuantitativeScore"]=weighted.sum(axis=1,min_count=1).div(coverage.replace(0,np.nan)/100).clip(0,100)
+    x["QuantCoveragePct"]=coverage
+    for c in parts.columns: x[c]=parts[c].round(1)
+    x["QuantRank"]=x["QuantitativeScore"].rank(method="min",ascending=False).astype("Int64")
+    pa=x.get("PriceActionGuard",pd.Series("NO_PA_VETO",index=x.index)).astype(str).str.upper()
+    status=x.get("Status",pd.Series("WAIT",index=x.index)).astype(str).str.upper()
+    stale=x.get("DataStatus",pd.Series("",index=x.index)).astype(str).str.upper().str.contains("STALE|INVALID|INSUFFICIENT",regex=True)
+    blocked=status.eq("AVOID") | pa.str.contains("VETO_BULLISH_READY")
+    review=pa.str.contains("REVIEW_DATA_ANOMALY") | stale | coverage.lt(70)
+    x["QuantDisposition"]=np.where(blocked,"BLOCKED BY EXISTING GATE",np.where(review,"REVIEW / LIMITED DATA",np.where(x["QuantitativeScore"]>=75,"HIGH PRIORITY WATCH",np.where(x["QuantitativeScore"]>=60,"CONSTRUCTIVE WATCH","LOW PRIORITY"))))
+    x["QuantReason"]=x.apply(lambda r: "; ".join([f"Trend {r.get('TrendScoreQ',np.nan):.0f}" if pd.notna(r.get('TrendScoreQ')) else "Trend N/A",f"Momentum {r.get('MomentumScoreQ',np.nan):.0f}" if pd.notna(r.get('MomentumScoreQ')) else "Momentum N/A",f"RS {r.get('RelativeStrengthScoreQ',np.nan):.0f}" if pd.notna(r.get('RelativeStrengthScoreQ')) else "RS N/A",f"Risk {r.get('RiskScoreQ',np.nan):.0f}" if pd.notna(r.get('RiskScoreQ')) else "Risk N/A"]),axis=1)
+    disp_order={"HIGH PRIORITY WATCH":0,"CONSTRUCTIVE WATCH":1,"LOW PRIORITY":2,"REVIEW / LIMITED DATA":3,"BLOCKED BY EXISTING GATE":4}
+    x["_QuantDispositionOrder"]=x["QuantDisposition"].map(disp_order).fillna(5)
+    return x.sort_values(["_QuantDispositionOrder","QuantitativeScore"],ascending=[True,False],kind="stable",na_position="last").drop(columns=["_QuantDispositionOrder"]).reset_index(drop=True)
+
 # =========================================================
 # PRESENTATION HELPERS
 # =========================================================
@@ -2682,7 +2777,7 @@ def paper_quant_metrics(ledger):
 # Main application masthead is replaced by the always-visible panorama hero below.
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.36.3 PRO · MULTI-TIMEFRAME RESAMPLE FIX · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.39.0 PRO · ADVANCED QUANTITATIVE RANKING · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
@@ -2697,7 +2792,7 @@ with st.sidebar:
     st.divider()
     st.markdown("#### 🧭 Menu Utama")
     # One unified view replaces duplicate Dashboard/Top 3/10/50/150 pages.
-    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧭 Matriks 4 Kuadran","🕒 Multi-Timeframe Quadrant","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","🌐 Market Intelligence"]
+    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧭 Matriks 4 Kuadran","🕒 Multi-Timeframe Quadrant","🏦 Blue Chip Trend","🔎 Saham Individu","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","🌐 Market Intelligence","🧭 Sector Rotation Intelligence","📐 Advanced Quant Ranking"]
     mode=st.radio("Pilih menu",menu_modes,index=0,key="main_view_mode",label_visibility="collapsed")
     st.caption("Tampilan ringkas. Daftar Top 3/10/50/150 digabungkan dalam Ringkasan & Kandidat.")
 
@@ -2762,6 +2857,172 @@ if current_scan is not None:
 if active is not None:
     active=_ensure_layers(active)
 
+
+
+# =========================================================
+# V11.39 ADVANCED QUANTITATIVE RANKING — additive technical cross-section
+# =========================================================
+if mode == "📐 Advanced Quant Ranking":
+    header("📐 Advanced Quantitative Ranking","Technical-only composite · transparent factor scores · existing execution gates preserved")
+    qfull=active.get("full",pd.DataFrame()) if isinstance(active,dict) else pd.DataFrame()
+    if qfull is None or qfull.empty:
+        st.warning("Belum ada snapshot saham. Jalankan Scan 600 atau muat snapshot EOD terlebih dahulu.")
+        st.stop()
+    qdf=build_advanced_quant_ranking(qfull)
+    if qdf.empty:
+        st.warning("Data teknikal belum cukup untuk membentuk ranking.")
+        st.stop()
+    qvalid=qdf[qdf["QuantitativeScore"].notna()].copy()
+    qa,qb,qc,qd=st.columns(4)
+    qa.metric("Saham dinilai",f"{len(qvalid)}")
+    qb.metric("High priority watch",f"{int(qdf['QuantDisposition'].eq('HIGH PRIORITY WATCH').sum())}")
+    qc.metric("Review / limited data",f"{int(qdf['QuantDisposition'].eq('REVIEW / LIMITED DATA').sum())}")
+    qd.metric("Blocked by existing gate",f"{int(qdf['QuantDisposition'].eq('BLOCKED BY EXISTING GATE').sum())}")
+    st.caption("Skor lintas saham berdasarkan snapshot yang sedang aktif. Ini bukan prediksi return, bukan sinyal BUY, dan tidak mengubah ranking Daily/Weekly atau Risk Gate.")
+    st.markdown("### Komposisi Quantitative Score")
+    w1,w2,w3,w4,w5=st.columns(5)
+    for col,(lab,wgt) in zip([w1,w2,w3,w4,w5],[("Trend",25),("Momentum",25),("Relative Strength",20),("Volume",10),("Risk",20)]):
+        col.metric(lab,f"{wgt}%")
+    st.markdown("### Top 20 kandidat berdasarkan skor teknikal")
+    st.caption("Ringkasan kandidat dalam kartu berwarna · 3 saham per baris · detail faktor tersedia pada menu Audit di bawah.")
+    top=qdf.head(20).copy()
+    quant_card_colors=["#193B50","#24433F","#3A3654","#4A3D35","#244653","#493744"]
+    for start in range(0,len(top),3):
+        row_items=top.iloc[start:start+3]
+        card_cols=st.columns(3, gap="medium")
+        for j,(_,r) in enumerate(row_items.iterrows()):
+            ticker=html.escape(str(r.get("Ticker","—")))
+            disp=str(r.get("QuantDisposition","—"))
+            disp_safe=html.escape(disp)
+            rank=fmt(r.get("QuantRank"),0)
+            score=fmt(r.get("QuantitativeScore"),1)
+            price=fmt(r.get("Close"),0)
+            ret20=fmt(r.get("Return20D"),2)
+            status=html.escape(str(r.get("Status","—")))
+            coverage=fmt(r.get("QuantCoveragePct"),0)
+            bg=quant_card_colors[(start+j)%len(quant_card_colors)]
+            if "BLOCKED" in disp:
+                chip_bg="#592D38"; chip_fg="#FFD5DC"
+            elif "REVIEW" in disp:
+                chip_bg="#5A4826"; chip_fg="#FFE6A8"
+            elif "HIGH PRIORITY" in disp:
+                chip_bg="#145343"; chip_fg="#B9F5DE"
+            else:
+                chip_bg="#244D70"; chip_fg="#D1E9FF"
+            card_html=f'''<div style="background:{bg};border:1px solid rgba(205,228,245,.30);border-radius:14px;padding:14px 15px;min-height:190px;box-shadow:0 7px 18px rgba(0,0,0,.14);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+                <div style="font-size:11px;font-weight:800;color:#D8EAFE;letter-spacing:.5px;">RANK #{rank}</div>
+                <div style="background:{chip_bg};color:{chip_fg};border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:4px 8px;font-size:9px;font-weight:850;">{disp_safe}</div>
+              </div>
+              <div style="font-size:25px;line-height:1.1;font-weight:900;color:#FFFFFF;margin-bottom:8px;">{ticker}</div>
+              <div style="display:flex;align-items:baseline;gap:7px;margin-bottom:10px;"><span style="font-size:11px;color:#C2D7E9;">QUANT SCORE</span><span style="font-size:25px;font-weight:900;color:#FFFFFF;">{score}</span><span style="font-size:10px;color:#C2D7E9;">/ 100</span></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+                <div style="background:rgba(3,15,27,.25);border:1px solid rgba(220,238,250,.15);border-radius:8px;padding:7px 8px;"><div style="font-size:9px;color:#C2D7E9;">HARGA EOD</div><div style="font-size:14px;font-weight:800;color:#FFFFFF;">{price}</div></div>
+                <div style="background:rgba(3,15,27,.25);border:1px solid rgba(220,238,250,.15);border-radius:8px;padding:7px 8px;"><div style="font-size:9px;color:#C2D7E9;">RETURN 20D</div><div style="font-size:14px;font-weight:800;color:#FFFFFF;">{ret20}%</div></div>
+                <div style="background:rgba(3,15,27,.25);border:1px solid rgba(220,238,250,.15);border-radius:8px;padding:7px 8px;"><div style="font-size:9px;color:#C2D7E9;">STATUS</div><div style="font-size:12px;font-weight:800;color:#FFFFFF;">{status}</div></div>
+                <div style="background:rgba(3,15,27,.25);border:1px solid rgba(220,238,250,.15);border-radius:8px;padding:7px 8px;"><div style="font-size:9px;color:#C2D7E9;">DATA COVERAGE</div><div style="font-size:12px;font-weight:800;color:#FFFFFF;">{coverage}%</div></div>
+              </div>
+            </div>'''
+            with card_cols[j]:
+                st.markdown(card_html,unsafe_allow_html=True)
+    st.markdown("### Audit alasan dan faktor per saham")
+    picklist=qdf["Ticker"].astype(str).tolist()
+    selected=st.selectbox("Pilih saham untuk audit",picklist,key="quant_audit_ticker")
+    row=qdf[qdf["Ticker"].astype(str).eq(selected)].iloc[0]
+    st.markdown(f"**{selected}** · {row.get('QuantDisposition','—')} · Quant Score **{fmt(row.get('QuantitativeScore'),1)} / 100**")
+    st.write(row.get("QuantReason","Tidak ada rincian faktor."))
+    a1,a2,a3,a4,a5=st.columns(5)
+    for col,label,key in [(a1,"Trend","TrendScoreQ"),(a2,"Momentum","MomentumScoreQ"),(a3,"Relative Strength","RelativeStrengthScoreQ"),(a4,"Volume","VolumeScoreQ"),(a5,"Risk","RiskScoreQ")]: col.metric(label,fmt(row.get(key),1))
+    st.caption(f"Status legacy: {row.get('Status','—')} · Price Action Guard: {row.get('PriceActionGuard','—')} · Coverage faktor: {fmt(row.get('QuantCoveragePct'),0)}%. BLOCKED/REVIEW tidak boleh dipromosikan hanya karena skor komposit tinggi.")
+    st.download_button("Unduh seluruh Quantitative Ranking CSV",qdf.to_csv(index=False).encode("utf-8-sig"),file_name="anak_hasian_quantitative_ranking_v11_39.csv",mime="text/csv")
+    st.info("Bobot: Trend 25%, Momentum 25%, Relative Strength 20%, Volume 10%, Risk 20%. Komponen dinormalisasi pada snapshot aktif; data yang hilang mengurangi coverage dan bobot yang tersedia dinormalisasi. Fundamental, foreign flow, dan broker flow tidak diasumsikan tersedia dan tidak dimasukkan ke skor ini.")
+    st.stop()
+
+# =========================================================
+# V11.38 SECTOR ROTATION INTELLIGENCE — additive diagnostic module
+# =========================================================
+if mode == "🧭 Sector Rotation Intelligence":
+    st.markdown("""
+    <div class="mi-hero">
+      <div class="mi-eyebrow">ANAK HASIAN · V11.38.0</div>
+      <div class="mi-title">Sector Rotation Intelligence</div>
+      <div class="mi-sub">Relative strength · breadth participation · leadership stages · constituent diagnostics</div>
+    </div>
+    """,unsafe_allow_html=True)
+    full_sr=active.get("full",pd.DataFrame()) if isinstance(active,dict) else pd.DataFrame()
+    if full_sr is None or full_sr.empty:
+        st.warning("Belum ada snapshot saham. Jalankan Scan 600 atau muat snapshot EOD terlebih dahulu. Modul ini tidak menjalankan scan otomatis.")
+        st.stop()
+    ih20_sr=ih60_sr=None
+    try:
+        ihdf_sr,_=fetch_jkse_eod(None)
+        if ihdf_sr is not None and len(ihdf_sr)>=21:
+            c_sr=pd.to_numeric(ihdf_sr["Close"],errors="coerce").dropna()
+            if len(c_sr)>=21: ih20_sr=float((c_sr.iloc[-1]/c_sr.iloc[-21]-1)*100)
+            if len(c_sr)>=61: ih60_sr=float((c_sr.iloc[-1]/c_sr.iloc[-61]-1)*100)
+    except Exception: pass
+    rotation_df,rotation_members=build_sector_rotation_intelligence(full_sr,ih20_sr,ih60_sr)
+    if rotation_df.empty:
+        st.warning("Belum cukup data harga/indikator untuk menghitung rotasi sektor.")
+        st.stop()
+    total_mapped=int(rotation_members["Sector"].ne("Other / Belum Dipetakan").sum())
+    total_valid=len(rotation_members)
+    data_date=str(rotation_members.get("DataDate",pd.Series(dtype=object)).dropna().max()) if "DataDate" in rotation_members.columns and rotation_members["DataDate"].notna().any() else "Tidak tersedia"
+    lead_count=int(rotation_df["Classification"].eq("Leading").sum())
+    improve_count=int(rotation_df["Classification"].eq("Improving").sum())
+    lag_count=int(rotation_df["Classification"].eq("Lagging").sum())
+    c1,c2,c3,c4=st.columns(4)
+    c1.metric("Sektor terpetakan",f"{len(rotation_df)}")
+    c2.metric("Leading",f"{lead_count}")
+    c3.metric("Improving",f"{improve_count}")
+    c4.metric("Saham valid",f"{total_valid}")
+    st.caption(f"Snapshot: {data_date} · Mapping coverage: {total_mapped}/{total_valid} saham · Source saham: Yahoo Finance EOD · Pembanding IHSG: Yahoo Finance EOD. Tidak menggunakan feed IDX langsung.")
+    st.markdown("### Peta rotasi sektor · Relative Strength × Breadth")
+    try:
+        import plotly.express as px
+        plot_df=rotation_df.dropna(subset=["Relative Strength 20D vs IHSG","Breadth Above MA20 %"]).copy()
+        if not plot_df.empty:
+            color_map={"Leading":"#19c995","Improving":"#43a5e8","Weakening":"#f0b84b","Lagging":"#ef6675","Mixed":"#9aaec0","Insufficient Data":"#718096"}
+            fig_sr=px.scatter(plot_df,x="Relative Strength 20D vs IHSG",y="Breadth Above MA20 %",size="Stocks",color="Classification",color_discrete_map=color_map,hover_name="Sector",hover_data={"Stocks":True,"Return 20D %":':.2f',"Return 60D %":':.2f',"Rotation Score":':.1f'},size_max=42)
+            fig_sr.add_vline(x=0,line_dash="dash",line_color="#7894ad",opacity=.7)
+            fig_sr.add_hline(y=50,line_dash="dash",line_color="#7894ad",opacity=.7)
+            fig_sr.update_layout(height=430,paper_bgcolor="#081a2a",plot_bgcolor="#081a2a",font=dict(color="#d7e7f5",size=11),legend_title_text="Stage",margin=dict(l=15,r=15,t=20,b=15))
+            fig_sr.update_xaxes(title="Relative Strength 20D vs IHSG (percentage points)",gridcolor="rgba(130,160,185,.16)")
+            fig_sr.update_yaxes(title="Saham di atas MA20 (%)",range=[0,100],gridcolor="rgba(130,160,185,.16)")
+            st.plotly_chart(fig_sr,use_container_width=True,config={"displaylogo":False})
+        else:
+            st.info("Peta belum dapat dibuat karena data Relative Strength atau breadth belum cukup.")
+    except Exception as e:
+        st.warning(f"Visual peta sektor belum tersedia: {str(e)[:120]}")
+    st.markdown("### Sector leadership board")
+    stage_colors={"Leading":"#104b3d","Improving":"#123b59","Weakening":"#4b3b1c","Lagging":"#512832","Mixed":"#293b4c","Insufficient Data":"#293b4c"}
+    card_cols=st.columns(3)
+    for i,(_,rr) in enumerate(rotation_df.iterrows()):
+        with card_cols[i%3]:
+            bg=stage_colors.get(str(rr["Classification"]),"#293b4c")
+            st.markdown(f'''<div style="background:{bg};border:1px solid #35566f;border-radius:12px;padding:12px 13px;margin-bottom:9px;min-height:142px">
+              <div style="display:flex;justify-content:space-between;gap:8px"><b style="color:#f4f8fc;font-size:14px">{rr['Sector']}</b><span style="color:#dcecff;font-size:10px;font-weight:800">RANK #{int(rr['Rotation Rank']) if pd.notna(rr['Rotation Rank']) else '—'}</span></div>
+              <div style="font-size:19px;font-weight:900;color:#fff;margin-top:7px">{fmt(rr['Rotation Score'],1)} <span style="font-size:10px;font-weight:600;color:#c4d7e6">/ 100 relative score</span></div>
+              <div style="font-size:11px;color:#e2edf6;margin-top:4px">{rr['Classification']} · {int(rr['Stocks'])} saham</div>
+              <div style="font-size:10px;color:#c1d4e3;margin-top:7px">RS20D {fmt(rr['Relative Strength 20D vs IHSG'],2)} pp · Breadth MA20 {fmt(rr['Breadth Above MA20 %'],1)}%</div>
+            </div>''',unsafe_allow_html=True)
+            members=rotation_members[rotation_members["Sector"].eq(rr["Sector"])].copy()
+            with st.expander(f"Lihat {len(members)} saham · {rr['Sector']}",expanded=False):
+                if not members.empty:
+                    view_cols=[c for c in ["Ticker","_PX","Return20D","Return60D","AboveMA20","AboveMA50","Volume"] if c in members.columns]
+                    view=members[view_cols].copy().rename(columns={"_PX":"Harga","Return20D":"Return 20D (%)","Return60D":"Return 60D (%)","AboveMA20":"Di atas MA20","AboveMA50":"Di atas MA50"})
+                    for cc in ["Return 20D (%)","Return 60D (%)"]:
+                        if cc in view: view[cc]=pd.to_numeric(view[cc],errors="coerce").round(2)
+                    st.dataframe(view,use_container_width=True,hide_index=True)
+                else: st.caption("Konstituen tidak tersedia.")
+    with st.expander("📊 Buka ringkasan komparatif sektor", expanded=False):
+        st.caption("Perbandingan kinerja, kekuatan relatif, breadth, dan Rotation Score seluruh sektor.")
+        display_cols=["Rotation Rank","Sector","Classification","Stocks","Return 20D %","Return 60D %","Relative Strength 20D vs IHSG","Relative Strength 60D vs IHSG","Breadth Above MA20 %","Breadth Above MA50 %","Breadth Above MA200 %","Daily Advancers %","Rotation Score"]
+        display_df=rotation_df[[c for c in display_cols if c in rotation_df.columns]].copy()
+        st.dataframe(display_df,use_container_width=True,hide_index=True)
+        st.download_button("Unduh Sector Rotation CSV",display_df.to_csv(index=False).encode("utf-8-sig"),file_name="anak_hasian_sector_rotation_v11_38.csv",mime="text/csv")
+    st.info("Interpretasi: Leading menunjukkan kekuatan relatif dan breadth yang mendukung; Improving menunjukkan perbaikan awal; Weakening menunjukkan tren menengah masih positif tetapi partisipasi/momentum melemah; Lagging menunjukkan kelemahan relatif. Rotation Score adalah peringkat relatif lintas sektor pada snapshot, bukan probabilitas, arus dana institusional, atau sinyal BUY. Sektor yang tidak terpetakan dan sampel kecil tetap ditampilkan dengan keterbatasan data.")
+    st.stop()
 
 # =========================================================
 # V11.30 MARKET INTELLIGENCE — additive module, legacy engines untouched
