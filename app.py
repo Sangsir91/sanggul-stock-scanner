@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.36.3 PRO · MULTI-TIMEFRAME RESAMPLE FIX · SIMPLE 600"
+APP_VERSION = "V11.36.5 PRO · SOFT COLOR STOCK CARDS · MULTI-TIMEFRAME"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -213,6 +213,98 @@ section[data-testid="stSidebar"] [data-testid="stSlider"] label { color:#cce8ff 
 .quant-note {font-size:10px;color:#8ba8c1;margin-top:3px;}
 @media(max-width:900px){.quant-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.quant-value{font-size:19px;}}
 @media(max-width:520px){.quant-grid{grid-template-columns:1fr 1fr;gap:7px;}.quant-card{padding:10px;}}
+
+/* V11.36.4 — soft full-block color cards for Daily and Weekly Top 10.
+   Each stock card receives its own muted color; text remains high-contrast. */
+div.st-key-home-stock-daily-1 {
+  background:#243F56; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-daily-2 {
+  background:#29483F; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-daily-3 {
+  background:#403A59; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-daily-4 {
+  background:#4A4035; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-daily-5 {
+  background:#294B50; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-daily-6 {
+  background:#4A3540; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-daily-7 {
+  background:#3D4B3A; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-daily-8 {
+  background:#30445D; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-daily-9 {
+  background:#4A3B50; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-daily-10 {
+  background:#354A55; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-weekly-1 {
+  background:#30465C; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-weekly-2 {
+  background:#3B4A3B; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-weekly-3 {
+  background:#493D54; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-weekly-4 {
+  background:#514437; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-weekly-5 {
+  background:#2D4B58; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-weekly-6 {
+  background:#513B43; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-weekly-7 {
+  background:#46503A; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-weekly-8 {
+  background:#374B63; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-weekly-9 {
+  background:#514252; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+div.st-key-home-stock-weekly-10 {
+  background:#3A5054; border:1px solid rgba(190,218,239,.30); border-radius:14px;
+  padding:9px 10px 8px; margin:0 0 10px 0; box-shadow:0 7px 18px rgba(0,0,0,.16);
+}
+
+div[class*="st-key-home-stock-"] [data-testid="stExpander"] {background:rgba(4,16,29,.20); border:1px solid rgba(218,235,248,.28); border-radius:9px;}
+div[class*="st-key-home-stock-"] [data-testid="stMarkdownContainer"] {color:#F4F8FC;}
+div[class*="st-key-home-stock-"] .simple-ticker,
+div[class*="st-key-home-stock-"] .simple-price,
+div[class*="st-key-home-stock-"] .minimal-next {color:#FFFFFF;}
+div[class*="st-key-home-stock-"] .simple-sub,
+div[class*="st-key-home-stock-"] .minimal-detail {color:#E0EAF2;}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -3529,96 +3621,97 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
         ok20=valid_home["_PX"].notna() & ma20_home.notna()
         if ok20.any(): above20_home=round(float((valid_home.loc[ok20,"_PX"]>ma20_home[ok20]).mean()*100),1)
 
-    # Top-level market infographic: index chart, breadth and regime share one visual row.
-    market_cols=st.columns([1.45,1.0,1.0],gap="small")
-    with market_cols[0]:
+    with st.expander("📊 Market Overview · IHSG, Breadth & Market Regime", expanded=False):
+        # Top-level market infographic: index chart, breadth and regime share one visual row.
+        market_cols=st.columns([1.45,1.0,1.0],gap="small")
+        with market_cols[0]:
 
-        with st.container(border=True):
-            try:
-                ihdf_home,_ihsrc_home=fetch_jkse_eod(None)
-                if ihdf_home is not None and not ihdf_home.empty and all(k in ihdf_home.columns for k in ["Open","High","Low","Close"]):
-                    chart_home=ihdf_home[["Open","High","Low","Close"] + (["Volume"] if "Volume" in ihdf_home.columns else [])].copy()
-                    for col_home in ["Open","High","Low","Close"]:
-                        chart_home[col_home]=pd.to_numeric(chart_home[col_home],errors="coerce")
-                    if "Volume" in chart_home.columns:
-                        chart_home["Volume"]=pd.to_numeric(chart_home["Volume"],errors="coerce")
+            with st.container(border=True):
+                try:
+                    ihdf_home,_ihsrc_home=fetch_jkse_eod(None)
+                    if ihdf_home is not None and not ihdf_home.empty and all(k in ihdf_home.columns for k in ["Open","High","Low","Close"]):
+                        chart_home=ihdf_home[["Open","High","Low","Close"] + (["Volume"] if "Volume" in ihdf_home.columns else [])].copy()
+                        for col_home in ["Open","High","Low","Close"]:
+                            chart_home[col_home]=pd.to_numeric(chart_home[col_home],errors="coerce")
+                        if "Volume" in chart_home.columns:
+                            chart_home["Volume"]=pd.to_numeric(chart_home["Volume"],errors="coerce")
+                        else:
+                            chart_home["Volume"]=np.nan
+                        chart_home=chart_home.dropna(subset=["Open","High","Low","Close"]).sort_index()
+
+                        # Display-only indicators; screening and ranking formulas are untouched.
+                        chart_home["BB_MID"]=chart_home["Close"].rolling(20,min_periods=20).mean()
+                        bb_std_home=chart_home["Close"].rolling(20,min_periods=20).std(ddof=0)
+                        chart_home["BB_UPPER"]=chart_home["BB_MID"]+(2.0*bb_std_home)
+                        chart_home["BB_LOWER"]=chart_home["BB_MID"]-(2.0*bb_std_home)
+                        period_map_home={"1W":7,"1M":30,"3M":90,"YTD":None,"1Y":365,"3Y":1095,"5Y":1825,"10Y":3650}
+                        st.markdown('<div class="ah-label" style="margin:2px 0 8px">CHART CONTROLS · IHSG COMPOSITE</div>',unsafe_allow_html=True)
+                        st.markdown("""<style>
+                        div[data-testid="stRadio"] div[role="radiogroup"]{gap:6px;flex-wrap:wrap}
+                        div[data-testid="stRadio"] div[role="radiogroup"] label{background:#102b42;border:1px solid #244d6b;border-radius:18px;padding:5px 12px;margin:0;color:#b8d4e8;font-size:11px;font-weight:700}
+                        div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked){background:#075b8d;border-color:#22b8e6;color:#fff}
+                        div[data-testid="stRadio"] div[role="radiogroup"] label>div:first-child{display:none}
+                        div[data-testid="stRadio"] div[role="radiogroup"] label p{font-size:11px;font-weight:800}
+                        </style>""",unsafe_allow_html=True)
+                        period_home=st.radio("Periode grafik IHSG",list(period_map_home.keys()),index=0,horizontal=True,key="home_ihsg_period",label_visibility="collapsed")
+                        days_home=period_map_home[period_home]
+                        if days_home is not None:
+                            visible_home=chart_home.tail(days_home)
+                        else:
+                            visible_home=chart_home[pd.to_datetime(chart_home.index).year == pd.Timestamp.now().year]
+                        if visible_home.empty:
+                            visible_home=chart_home.tail(7)
+                        latest_home=visible_home.iloc[-1]
+                        prev_home=visible_home.iloc[-2] if len(visible_home)>1 else latest_home
+                        delta_home=(float(latest_home["Close"])/float(prev_home["Close"])-1)*100 if float(prev_home["Close"]) else 0
+                        period_delta_home=(float(visible_home["Close"].iloc[-1])/float(visible_home["Close"].iloc[0])-1)*100 if float(visible_home["Close"].iloc[0]) else 0
+                        latest_date_home=pd.Timestamp(visible_home.index[-1]).strftime("%d %b %Y")
+                        volume_home=latest_home.get("Volume",np.nan)
+                        delta_color_home="#ff5964" if delta_home<0 else "#00d6a3"
+                        delta_icon_home="▼" if delta_home<0 else "▲"
+                        header_html_home=(
+                            '<div style="background:linear-gradient(115deg,#0b2033 0%,#102f49 58%,#0b263c 100%);border:1px solid #245575;border-radius:13px;padding:15px 17px;margin:4px 0 12px;box-shadow:0 8px 22px rgba(0,0,0,.22)">'
+                            '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
+                            '<div><div style="font-size:10px;letter-spacing:1.5px;color:#83c9ee;font-weight:900">IHSG · COMPOSITE INDEX</div>'
+                            f'<div style="font-size:30px;line-height:1.15;font-weight:900;color:#f3f8ff;margin-top:4px">{float(latest_home["Close"]):,.2f}</div>'
+                            f'<div style="color:{delta_color_home};font-size:12px;font-weight:850;margin-top:5px">{delta_icon_home} {delta_home:+.2f}% daily&nbsp;&nbsp; | &nbsp;&nbsp;{period_home} {period_delta_home:+.2f}%</div></div>'
+                            f'<div style="text-align:right"><div style="font-size:9px;color:#83a9c5;letter-spacing:1px">LAST MARKET DATA</div><div style="font-size:13px;font-weight:850;color:#eaf4ff;margin-top:4px">{latest_date_home}</div>'
+                            f'<div style="font-size:10px;color:#83a9c5;margin-top:4px">Source · {_ihsrc_home}</div></div></div></div>'
+                        )
+                        st.markdown(header_html_home,unsafe_allow_html=True)
+
+                        import plotly.graph_objects as go
+                        from plotly.subplots import make_subplots
+                        fig_home=go.Figure()
+                        # Single price panel only: IHSG candlesticks with Bollinger Bands.
+                        fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_UPPER"],mode="lines",line=dict(color="#35a9e8",width=1.25),name="BB Upper"))
+                        fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_LOWER"],mode="lines",line=dict(color="#35a9e8",width=1.25),fill="tonexty",fillcolor="rgba(39,151,218,.10)",name="BB Lower"))
+                        fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_MID"],mode="lines",line=dict(color="#f5bd4f",width=1.4,dash="dot"),name="BB Basis · SMA20"))
+                        fig_home.add_trace(go.Candlestick(x=visible_home.index,open=visible_home["Open"],high=visible_home["High"],low=visible_home["Low"],close=visible_home["Close"],increasing_line_color="#00c896",increasing_fillcolor="#00c896",decreasing_line_color="#ff5964",decreasing_fillcolor="#ff5964",name="IHSG"))
+                        fig_home.update_layout(height=500,margin=dict(l=12,r=78,t=42,b=18),paper_bgcolor="#081a2a",plot_bgcolor="#081a2a",font=dict(color="#9ab6ca",size=10),xaxis_rangeslider_visible=False,showlegend=True,legend=dict(orientation="h",yanchor="bottom",y=1.015,xanchor="left",x=0,font=dict(size=9,color="#a9c6db"),bgcolor="rgba(8,26,42,.7)"),hovermode="x unified")
+                        fig_home.update_xaxes(showgrid=False,zeroline=False,linecolor="#1e4058",tickfont=dict(color="#7898b1",size=9),showspikes=True,spikemode="across",spikesnap="cursor",spikethickness=1,spikecolor="#5da8d1")
+                        fig_home.update_yaxes(side="right",automargin=True,ticklabelposition="outside",ticklabeloverflow="allow",gridcolor="rgba(113,153,181,.18)",zerolinecolor="rgba(113,153,181,.22)",tickfont=dict(color="#C6D9E8",size=10),tickformat=",.0f",fixedrange=False)
+                        st.plotly_chart(fig_home,use_container_width=True,config={"displayModeBar":True,"displaylogo":False,"scrollZoom":True,"modeBarButtonsToRemove":["select2d","lasso2d"]},theme=None)
+                        ohlc_home=st.columns(4)
+                        for col_box_home,(label_home,value_home) in zip(ohlc_home,[("OPEN",latest_home["Open"]),("HIGH",latest_home["High"]),("LOW",latest_home["Low"]),("CLOSE",latest_home["Close"])]):
+                            with col_box_home:
+                                value_text_home=f"{float(value_home):,.0f}" if pd.notna(value_home) else "N/A"
+                                st.markdown(f'<div style="background:#102b42;border:1px solid #28516c;border-radius:9px;padding:9px 10px;min-height:48px"><div style="font-size:9px;letter-spacing:1px;color:#81a9c4;font-weight:800">{label_home}</div><div style="font-size:13px;color:#f0f7ff;font-weight:900;margin-top:3px">{value_text_home}</div></div>',unsafe_allow_html=True)
+                        st.markdown('<div style="font-size:10px;color:#7795ab;margin:10px 1px 2px">INDICATOR · Bollinger Bands (20, 2σ) · SMA20 sebagai garis tengah. Tampilan hanya menonjolkan pergerakan harga IHSG.</div>',unsafe_allow_html=True)
                     else:
-                        chart_home["Volume"]=np.nan
-                    chart_home=chart_home.dropna(subset=["Open","High","Low","Close"]).sort_index()
-
-                    # Display-only indicators; screening and ranking formulas are untouched.
-                    chart_home["BB_MID"]=chart_home["Close"].rolling(20,min_periods=20).mean()
-                    bb_std_home=chart_home["Close"].rolling(20,min_periods=20).std(ddof=0)
-                    chart_home["BB_UPPER"]=chart_home["BB_MID"]+(2.0*bb_std_home)
-                    chart_home["BB_LOWER"]=chart_home["BB_MID"]-(2.0*bb_std_home)
-                    period_map_home={"1W":7,"1M":30,"3M":90,"YTD":None,"1Y":365,"3Y":1095,"5Y":1825,"10Y":3650}
-                    st.markdown('<div class="ah-label" style="margin:2px 0 8px">CHART CONTROLS · IHSG COMPOSITE</div>',unsafe_allow_html=True)
-                    st.markdown("""<style>
-                    div[data-testid="stRadio"] div[role="radiogroup"]{gap:6px;flex-wrap:wrap}
-                    div[data-testid="stRadio"] div[role="radiogroup"] label{background:#102b42;border:1px solid #244d6b;border-radius:18px;padding:5px 12px;margin:0;color:#b8d4e8;font-size:11px;font-weight:700}
-                    div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked){background:#075b8d;border-color:#22b8e6;color:#fff}
-                    div[data-testid="stRadio"] div[role="radiogroup"] label>div:first-child{display:none}
-                    div[data-testid="stRadio"] div[role="radiogroup"] label p{font-size:11px;font-weight:800}
-                    </style>""",unsafe_allow_html=True)
-                    period_home=st.radio("Periode grafik IHSG",list(period_map_home.keys()),index=0,horizontal=True,key="home_ihsg_period",label_visibility="collapsed")
-                    days_home=period_map_home[period_home]
-                    if days_home is not None:
-                        visible_home=chart_home.tail(days_home)
-                    else:
-                        visible_home=chart_home[pd.to_datetime(chart_home.index).year == pd.Timestamp.now().year]
-                    if visible_home.empty:
-                        visible_home=chart_home.tail(7)
-                    latest_home=visible_home.iloc[-1]
-                    prev_home=visible_home.iloc[-2] if len(visible_home)>1 else latest_home
-                    delta_home=(float(latest_home["Close"])/float(prev_home["Close"])-1)*100 if float(prev_home["Close"]) else 0
-                    period_delta_home=(float(visible_home["Close"].iloc[-1])/float(visible_home["Close"].iloc[0])-1)*100 if float(visible_home["Close"].iloc[0]) else 0
-                    latest_date_home=pd.Timestamp(visible_home.index[-1]).strftime("%d %b %Y")
-                    volume_home=latest_home.get("Volume",np.nan)
-                    delta_color_home="#ff5964" if delta_home<0 else "#00d6a3"
-                    delta_icon_home="▼" if delta_home<0 else "▲"
-                    header_html_home=(
-                        '<div style="background:linear-gradient(115deg,#0b2033 0%,#102f49 58%,#0b263c 100%);border:1px solid #245575;border-radius:13px;padding:15px 17px;margin:4px 0 12px;box-shadow:0 8px 22px rgba(0,0,0,.22)">'
-                        '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
-                        '<div><div style="font-size:10px;letter-spacing:1.5px;color:#83c9ee;font-weight:900">IHSG · COMPOSITE INDEX</div>'
-                        f'<div style="font-size:30px;line-height:1.15;font-weight:900;color:#f3f8ff;margin-top:4px">{float(latest_home["Close"]):,.2f}</div>'
-                        f'<div style="color:{delta_color_home};font-size:12px;font-weight:850;margin-top:5px">{delta_icon_home} {delta_home:+.2f}% daily&nbsp;&nbsp; | &nbsp;&nbsp;{period_home} {period_delta_home:+.2f}%</div></div>'
-                        f'<div style="text-align:right"><div style="font-size:9px;color:#83a9c5;letter-spacing:1px">LAST MARKET DATA</div><div style="font-size:13px;font-weight:850;color:#eaf4ff;margin-top:4px">{latest_date_home}</div>'
-                        f'<div style="font-size:10px;color:#83a9c5;margin-top:4px">Source · {_ihsrc_home}</div></div></div></div>'
-                    )
-                    st.markdown(header_html_home,unsafe_allow_html=True)
-
-                    import plotly.graph_objects as go
-                    from plotly.subplots import make_subplots
-                    fig_home=go.Figure()
-                    # Single price panel only: IHSG candlesticks with Bollinger Bands.
-                    fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_UPPER"],mode="lines",line=dict(color="#35a9e8",width=1.25),name="BB Upper"))
-                    fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_LOWER"],mode="lines",line=dict(color="#35a9e8",width=1.25),fill="tonexty",fillcolor="rgba(39,151,218,.10)",name="BB Lower"))
-                    fig_home.add_trace(go.Scatter(x=visible_home.index,y=visible_home["BB_MID"],mode="lines",line=dict(color="#f5bd4f",width=1.4,dash="dot"),name="BB Basis · SMA20"))
-                    fig_home.add_trace(go.Candlestick(x=visible_home.index,open=visible_home["Open"],high=visible_home["High"],low=visible_home["Low"],close=visible_home["Close"],increasing_line_color="#00c896",increasing_fillcolor="#00c896",decreasing_line_color="#ff5964",decreasing_fillcolor="#ff5964",name="IHSG"))
-                    fig_home.update_layout(height=500,margin=dict(l=12,r=78,t=42,b=18),paper_bgcolor="#081a2a",plot_bgcolor="#081a2a",font=dict(color="#9ab6ca",size=10),xaxis_rangeslider_visible=False,showlegend=True,legend=dict(orientation="h",yanchor="bottom",y=1.015,xanchor="left",x=0,font=dict(size=9,color="#a9c6db"),bgcolor="rgba(8,26,42,.7)"),hovermode="x unified")
-                    fig_home.update_xaxes(showgrid=False,zeroline=False,linecolor="#1e4058",tickfont=dict(color="#7898b1",size=9),showspikes=True,spikemode="across",spikesnap="cursor",spikethickness=1,spikecolor="#5da8d1")
-                    fig_home.update_yaxes(side="right",automargin=True,ticklabelposition="outside",ticklabeloverflow="allow",gridcolor="rgba(113,153,181,.18)",zerolinecolor="rgba(113,153,181,.22)",tickfont=dict(color="#C6D9E8",size=10),tickformat=",.0f",fixedrange=False)
-                    st.plotly_chart(fig_home,use_container_width=True,config={"displayModeBar":True,"displaylogo":False,"scrollZoom":True,"modeBarButtonsToRemove":["select2d","lasso2d"]},theme=None)
-                    ohlc_home=st.columns(4)
-                    for col_box_home,(label_home,value_home) in zip(ohlc_home,[("OPEN",latest_home["Open"]),("HIGH",latest_home["High"]),("LOW",latest_home["Low"]),("CLOSE",latest_home["Close"])]):
-                        with col_box_home:
-                            value_text_home=f"{float(value_home):,.0f}" if pd.notna(value_home) else "N/A"
-                            st.markdown(f'<div style="background:#102b42;border:1px solid #28516c;border-radius:9px;padding:9px 10px;min-height:48px"><div style="font-size:9px;letter-spacing:1px;color:#81a9c4;font-weight:800">{label_home}</div><div style="font-size:13px;color:#f0f7ff;font-weight:900;margin-top:3px">{value_text_home}</div></div>',unsafe_allow_html=True)
-                    st.markdown('<div style="font-size:10px;color:#7795ab;margin:10px 1px 2px">INDICATOR · Bollinger Bands (20, 2σ) · SMA20 sebagai garis tengah. Tampilan hanya menonjolkan pergerakan harga IHSG.</div>',unsafe_allow_html=True)
-                else:
-                    st.caption("Grafik candlestick IHSG belum tersedia karena data OHLC tidak lengkap.")
-            except Exception as e:
-                st.caption(f"Grafik candlestick IHSG belum tersedia: {str(e)[:120]}")
-    with market_cols[1]:
-        st.markdown('<div class="ah-panel"><div class="ah-label">MARKET BREADTH · SNAPSHOT</div><div style="display:flex;gap:12px;margin:8px 0"><div><div class="ah-small">ADV</div><div class="ah-big" style="color:#20c997">'+str(adv_home)+'</div></div><div><div class="ah-small">DEC</div><div class="ah-big" style="color:#ef6574">'+str(dec_home)+'</div></div><div><div class="ah-small">FLAT</div><div class="ah-big">'+str(flat_home)+'</div></div></div><div class="ah-small">Above MA20: '+(f"{above20_home:.1f}%" if above20_home is not None else "N/A")+'</div></div>',unsafe_allow_html=True)
-        if adv_home+dec_home+flat_home:
-            breadth_home=pd.DataFrame({"Stocks":[adv_home,dec_home,flat_home]},index=["Advancers","Decliners","Unchanged"])
-            st.bar_chart(breadth_home,height=150,color="#1eae86")
-        else: st.caption("Breadth menunggu snapshot saham yang valid.")
-    with market_cols[2]:
-        regime_home=str(regime).replace("🟢 ","").replace("🟡 ","").replace("🔴 ","")
-        st.markdown(f'<div class="ah-panel"><div class="ah-label">MARKET REGIME</div><div class="ah-big" style="font-size:20px">{regime_home}</div><div class="ah-small">IHSG: {fmt(ihsg) if ihsg is not None else "N/A"}</div><hr style="border-color:#24445d"><div class="ah-label">SYSTEM DATA STATUS</div><div class="ah-price">{len(valid_home)} saham valid</div><div class="ah-small">Snapshot aktif · tidak memicu Scan 600 baru</div></div>',unsafe_allow_html=True)
-        st.metric("Above MA20",f"{above20_home:.1f}%" if above20_home is not None else "N/A")
+                        st.caption("Grafik candlestick IHSG belum tersedia karena data OHLC tidak lengkap.")
+                except Exception as e:
+                    st.caption(f"Grafik candlestick IHSG belum tersedia: {str(e)[:120]}")
+        with market_cols[1]:
+            st.markdown('<div class="ah-panel"><div class="ah-label">MARKET BREADTH · SNAPSHOT</div><div style="display:flex;gap:12px;margin:8px 0"><div><div class="ah-small">ADV</div><div class="ah-big" style="color:#20c997">'+str(adv_home)+'</div></div><div><div class="ah-small">DEC</div><div class="ah-big" style="color:#ef6574">'+str(dec_home)+'</div></div><div><div class="ah-small">FLAT</div><div class="ah-big">'+str(flat_home)+'</div></div></div><div class="ah-small">Above MA20: '+(f"{above20_home:.1f}%" if above20_home is not None else "N/A")+'</div></div>',unsafe_allow_html=True)
+            if adv_home+dec_home+flat_home:
+                breadth_home=pd.DataFrame({"Stocks":[adv_home,dec_home,flat_home]},index=["Advancers","Decliners","Unchanged"])
+                st.bar_chart(breadth_home,height=150,color="#1eae86")
+            else: st.caption("Breadth menunggu snapshot saham yang valid.")
+        with market_cols[2]:
+            regime_home=str(regime).replace("🟢 ","").replace("🟡 ","").replace("🔴 ","")
+            st.markdown(f'<div class="ah-panel"><div class="ah-label">MARKET REGIME</div><div class="ah-big" style="font-size:20px">{regime_home}</div><div class="ah-small">IHSG: {fmt(ihsg) if ihsg is not None else "N/A"}</div><hr style="border-color:#24445d"><div class="ah-label">SYSTEM DATA STATUS</div><div class="ah-price">{len(valid_home)} saham valid</div><div class="ah-small">Snapshot aktif · tidak memicu Scan 600 baru</div></div>',unsafe_allow_html=True)
+            st.metric("Above MA20",f"{above20_home:.1f}%" if above20_home is not None else "N/A")
 
     # Compact sector leadership strip derived from the existing snapshot.
     if not valid_home.empty and "Ticker" in valid_home.columns:
@@ -3686,7 +3779,8 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
         card_html=card_html.replace("<div class='simple-stock-card minimal-card'>","",1)
         if card_html.endswith("</div>"):
             card_html=card_html[:-6]
-        with st.container(border=True):
+        card_key=f"home-stock-{chart_label.lower()}-{rank}"
+        with st.container(border=False,key=card_key):
             st.markdown(card_html,unsafe_allow_html=True)
             with st.expander(f"Buka Chart TradingView · {symbol} · {chart_label}",expanded=False):
                 st.caption(f"Timeframe {interval} · Candlestick + Bollinger Bands (20,2) + Volume + MACD (12,26,9) + RSI (14). Bollinger Bands adalah zona dinamis volatilitas, bukan level support/resistance pasti.")
