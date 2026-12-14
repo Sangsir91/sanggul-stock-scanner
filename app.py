@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.33.0 PRO · Q2 TO Q1 TOP 10 DASHBOARD · QUADRANT MIGRATION · SIMPLE 600"
+APP_VERSION = "V11.34.0 PRO · EARLY MIGRATION INTELLIGENCE · SIMPLE 600"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -3032,6 +3032,20 @@ if mode == "🧭 Matriks 4 Kuadran":
                 else:
                     q["PreviousQuadrant"]=np.nan
                     q["MigrationStatus"]="BASELINE SNAPSHOT"
+                # Early migration uses score changes from the prior stored snapshot.
+                # If no prior snapshot exists, deltas remain unavailable (never fabricated as zero).
+                q["TrendScoreDelta"]=np.nan
+                q["MomentumScoreDelta"]=np.nan
+                q["ScoreSnapshotAgeMinutes"]=np.nan
+                if len(latest_ids_q)>=2:
+                    prev_meta=qdb.execute("SELECT MAX(captured_at) FROM quadrant_snapshots WHERE snapshot_id=?",(latest_ids_q[1],)).fetchone()
+                    prev_rows=qdb.execute("SELECT ticker,trend_score,momentum_score FROM quadrant_snapshots WHERE snapshot_id=?",(latest_ids_q[1],)).fetchall()
+                    prev_scores={str(t):(tr,mo) for t,tr,mo in prev_rows}
+                    prev_time=datetime.fromisoformat(prev_meta[0]) if prev_meta and prev_meta[0] else None
+                    q["TrendScoreDelta"]=q.apply(lambda r: float(r["QTrendScore"])-float(prev_scores[str(r["Ticker"])][0]) if str(r["Ticker"]) in prev_scores and prev_scores[str(r["Ticker"])][0] is not None else np.nan,axis=1)
+                    q["MomentumScoreDelta"]=q.apply(lambda r: float(r["QMomentumScore"])-float(prev_scores[str(r["Ticker"])][1]) if str(r["Ticker"]) in prev_scores and prev_scores[str(r["Ticker"])][1] is not None else np.nan,axis=1)
+                    if prev_time is not None:
+                        q["ScoreSnapshotAgeMinutes"]=(now_q-prev_time).total_seconds()/60.0
                 qhist=pd.read_sql_query("SELECT snapshot_id,captured_at,ticker,quadrant,trend_score,momentum_score,close_price FROM quadrant_snapshots ORDER BY snapshot_id,ticker",qdb)
                 qdb.close()
                 metric_strip([("Universe terklasifikasi",str(len(q))),("Kuadran I",str((q["Quadrant"]=="I").sum())),("Berpotensi bergeser",str(q["PotentialMove"].sum())),("Migrasi sejak snapshot",str(len(changed_q)))])
@@ -3057,7 +3071,8 @@ if mode == "🧭 Matriks 4 Kuadran":
                         st.markdown(f'<div style="background:#0b2033;border:1px solid {color_q};border-radius:12px;padding:12px;margin:7px 0"><div style="font-size:12px;font-weight:900;color:{color_q}">{title_q}</div><div style="font-size:11px;color:#d9e8f4;margin:5px 0">{condition_q}</div><div style="font-size:10px;color:#9fb9cc">{character_q}</div><div style="font-size:10px;color:#d2e4f1;margin-top:6px"><b>Strategi:</b> {strategy_q}</div><div style="font-size:11px;color:#fff;font-weight:850;margin-top:7px">Kandidat: {len(part)} saham</div></div>',unsafe_allow_html=True)
                         if part.empty: st.caption("Belum ada kandidat dengan data memadai pada kuadran ini.")
                         else: show_table(part,[c for c in ["Ticker","Close","TechnicalScore","Return20D","Return60D","MA20","MA50","MA200","RSI","MACD","QTrendScore","QMomentumScore"] if c in part.columns],f"KANDIDAT KUADRAN {dict(I=1,II=2,III=3,IV=4)[quad]}")
-                st.markdown("### Kandidat yang berpotensi berpindah kuadran")
+                st.markdown("### Early Migration Intelligence · kandidat menuju Kuadran I")
+                st.caption("Mendeteksi kedekatan ke batas Kuadran I dan perubahan Trend/Momentum Score dibanding snapshot tersimpan sebelumnya. Readiness adalah skor prioritas internal, bukan probabilitas sukses.")
                 movers=q[q["Quadrant"]!="I"].copy()
                 # Rank all non-Q1 quadrants by technical proximity to Q1, not by source quadrant.
                 # Q2 needs trend recovery; Q3 needs momentum recovery; Q4 needs both dimensions
@@ -3077,6 +3092,22 @@ if mode == "🧭 Matriks 4 Kuadran":
                 # of improving price momentum. No candidates are forced into the Top 10.
                 improving=(ret20_all>0) | (rsi_all>=50) | macd_bull
                 eligible=movers[(movers["_Q1Gap"]<=25)&(movers["_Q1GapMax"]<=20)&improving].copy()
+                # Classify migration readiness using both current technical position and
+                # observed score slope. Static setup labels are used only before a second snapshot exists.
+                if not eligible.empty:
+                    td=pd.to_numeric(eligible.get("TrendScoreDelta",pd.Series(index=eligible.index,dtype=float)),errors="coerce")
+                    md=pd.to_numeric(eligible.get("MomentumScoreDelta",pd.Series(index=eligible.index,dtype=float)),errors="coerce")
+                    eligible["MigrationEvidence"]="Belum ada snapshot pembanding"
+                    eligible["MigrationStage"]="WATCHLIST · BASELINE"
+                    has_delta=td.notna() & md.notna()
+                    eligible.loc[has_delta & (td>0) & (md>0),"MigrationStage"]="STRENGTHENING · BOTH SCORES UP"
+                    eligible.loc[has_delta & (td>0) & (md<=0),"MigrationStage"]="TREND IMPROVING"
+                    eligible.loc[has_delta & (td<=0) & (md>0),"MigrationStage"]="MOMENTUM IMPROVING"
+                    eligible.loc[has_delta & (td<=0) & (md<=0),"MigrationStage"]="WATCH · NO SCORE IMPROVEMENT"
+                    eligible.loc[has_delta,"MigrationEvidence"]=[f"ΔTrend {a:+.1f} · ΔMomentum {b:+.1f}" for a,b in zip(td[has_delta],md[has_delta])]
+                    eligible.loc[~has_delta,"MigrationEvidence"]="Menunggu snapshot pembanding untuk mengukur perubahan skor"
+                    eligible["MigrationReadiness"]=(100-(eligible["_Q1Gap"].clip(0,100)*2.2)).clip(0,100)
+                    eligible.loc[has_delta,"MigrationReadiness"]=(eligible.loc[has_delta,"MigrationReadiness"] + td[has_delta].clip(-10,10)*1.2 + md[has_delta].clip(-10,10)*1.2).clip(0,100)
                 if not eligible.empty:
                     ret_rank=pd.to_numeric(eligible.get("Return20D",pd.Series(index=eligible.index,dtype=float)),errors="coerce").rank(pct=True).fillna(0.5)
                     rsi_eligible=pd.to_numeric(eligible.get("RSI",pd.Series(index=eligible.index,dtype=float)),errors="coerce")
@@ -3091,6 +3122,8 @@ if mode == "🧭 Matriks 4 Kuadran":
                         + ret_rank*15
                         + rsi_score*10
                         + macd_score*5
+                        + (pd.to_numeric(eligible.get("TrendScoreDelta",pd.Series(index=eligible.index,dtype=float)),errors="coerce").fillna(0).clip(-5,5)*0.8)
+                        + (pd.to_numeric(eligible.get("MomentumScoreDelta",pd.Series(index=eligible.index,dtype=float)),errors="coerce").fillna(0).clip(-5,5)*0.8)
                     )
                     eligible=eligible.sort_values(["_Priority","_Q1Gap"],ascending=[False,True])
                 top_q1=eligible.head(10).copy()
@@ -3134,6 +3167,9 @@ if mode == "🧭 Matriks 4 Kuadran":
                             transition_label="Perlu pemulihan momentum"
                         else:
                             transition_label="Perlu pemulihan tren dan momentum"
+                        stage_card=str(card_row.get("MigrationStage","WATCHLIST · BASELINE"))
+                        readiness_card=float(card_row.get("MigrationReadiness",0) or 0)
+                        evidence_card=str(card_row.get("MigrationEvidence","Menunggu data pembanding"))
                         reason_html="".join([f'<div style="font-size:11px;color:#e0edf7;margin-top:5px;line-height:1.35">• {reason}</div>' for reason in reasons_card[:3]])
                         with card_cols[card_i%3]:
                             st.markdown(f"""
@@ -3144,6 +3180,8 @@ if mode == "🧭 Matriks 4 Kuadran":
                               </div>
                               <div style="font-size:17px;font-weight:900;color:#f1f7ff;margin-top:8px">{px_label}</div>
                               <div style="font-size:11px;color:#c8dceb;margin-top:4px;line-height:1.35">Trend {trend_card:.1f} · Momentum {mom_card:.1f} · WATCH Q{quad_card} → Q1</div>
+                              <div style="font-size:10px;font-weight:900;color:#75d5ff;margin-top:6px">{stage_card} · Readiness {readiness_card:.0f}/100</div>
+                              <div style="font-size:10px;color:#b8d1e2;margin-top:3px">{evidence_card}</div>
                               <div style="font-size:12px;font-weight:900;color:#ffffff;margin-top:10px">Alasan potensi penguatan</div>
                               {reason_html}
                               <div style="font-size:10px;color:#ffdc86;margin-top:9px;line-height:1.35;font-weight:650">{transition_label}. Perlu konfirmasi harga dan struktur tren.</div>
@@ -3154,9 +3192,9 @@ if mode == "🧭 Matriks 4 Kuadran":
                     if other_movers.empty:
                         st.caption("Tidak ada kandidat tambahan pada snapshot ini.")
                     else:
-                        show_table(other_movers,[c for c in ["Ticker","Quadrant","QuadrantName","DistanceToBoundary","QTrendScore","QMomentumScore","Return20D","Return60D","RSI"] if c in other_movers.columns],"Other potential Q1 movers")
+                        show_table(other_movers,[c for c in ["Ticker","Quadrant","QuadrantName","MigrationStage","MigrationReadiness","MigrationEvidence","DistanceToBoundary","QTrendScore","QMomentumScore","TrendScoreDelta","MomentumScoreDelta","Return20D","Return60D","RSI"] if c in other_movers.columns],"Other potential Q1 movers")
                 st.markdown("### Quadrant Migration Tracker")
-                st.caption("Merekam posisi kuadran per snapshot, maksimal sekali setiap 15 menit ketika menu ini dibuka dan data tersedia. Migrasi dihitung dengan membandingkan dua snapshot tersimpan terakhir.")
+                st.caption("Merekam posisi kuadran dan skor per snapshot, maksimal sekali setiap 15 menit ketika menu ini dibuka dan data tersedia. Perubahan skor dibandingkan dengan snapshot tersimpan sebelumnya; penyimpanan lokal bergantung pada persistensi hosting.")
                 if not changed_q.empty:
                     st.success(f"{len(changed_q)} saham berpindah kuadran dibanding snapshot tersimpan sebelumnya.")
                     show_table(changed_q,[c for c in ["Ticker","PreviousQuadrant","Quadrant","QuadrantName","MigrationStatus","QTrendScore","QMomentumScore","Close"] if c in changed_q.columns],"Latest quadrant migrations")
