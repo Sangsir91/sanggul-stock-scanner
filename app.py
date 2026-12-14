@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.34.0 PRO · EARLY MIGRATION INTELLIGENCE · SIMPLE 600"
+APP_VERSION = "V11.36.2 PRO · MULTI-TIMEFRAME 4-QUADRANT MAP · SIMPLE 600"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -674,6 +674,67 @@ def load_data(ticker,period="2y",interval="1d"):
     except Exception:
         return pd.DataFrame()
 
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def build_multi_timeframe_quadrant(tickers):
+    """Build independent technical quadrants from daily OHLCV resampled to D/W/M.
+    This is an on-demand research view; it does not modify the primary scan or risk gates.
+    """
+    records=[]
+    def _rsi(series,period=14):
+        delta=series.diff(); gain=delta.clip(lower=0).rolling(period).mean(); loss=-delta.clip(upper=0).rolling(period).mean()
+        rs=gain/loss.replace(0,np.nan)
+        return 100-(100/(1+rs))
+    def _macd(series):
+        line=series.ewm(span=12,adjust=False).mean()-series.ewm(span=26,adjust=False).mean()
+        signal=line.ewm(span=9,adjust=False).mean()
+        return line,signal,line-signal
+    configs=[("DAILY","D",220,20,50,100),("WEEKLY","W-FRI",100,20,50,100),("MONTHLY","M",110,20,50,100)]
+    for ticker in tickers:
+        raw=load_data(str(ticker),period="10y",interval="1d")
+        if raw is None or raw.empty or not {"Open","High","Low","Close","Volume"}.issubset(raw.columns):
+            continue
+        raw=raw.copy()
+        raw.index=pd.to_datetime(raw.index,errors="coerce")
+        raw=raw.loc[~raw.index.isna()].sort_index()
+        if raw.empty: continue
+        for tf,freq,minbars,w1,w2,w3 in configs:
+            if tf=="DAILY": d=raw.copy()
+            else:
+                d=raw.resample(freq).agg({"Open":"first","High":"max","Low":"min","Close":"last","Volume":"sum"}).dropna(subset=["Close"])
+            if len(d)<minbars: continue
+            c=pd.to_numeric(d["Close"],errors="coerce")
+            ma20=c.rolling(w1,min_periods=w1).mean(); ma50=c.rolling(w2,min_periods=w2).mean(); ma100=c.rolling(w3,min_periods=w3).mean()
+            rsi_v=_rsi(c); macd_v,signal_v,hist_v=_macd(c)
+            ret20=(c.iloc[-1]/c.iloc[-21]-1)*100 if len(c)>=21 and c.iloc[-21]!=0 else np.nan
+            ret60=(c.iloc[-1]/c.iloc[-61]-1)*100 if len(c)>=61 and c.iloc[-61]!=0 else np.nan
+            last_close=float(c.iloc[-1]); last_ma20=ma20.iloc[-1]; last_ma50=ma50.iloc[-1]; last_ma100=ma100.iloc[-1]
+            trend_bits=[]
+            for condition in [last_close>last_ma20,last_ma20>last_ma50,last_ma50>last_ma100,last_close>last_ma50,ma20.iloc[-1]>ma20.iloc[-4] if len(ma20)>=4 else False]:
+                if pd.notna(condition): trend_bits.append(20.0 if condition else 0.0)
+            trend=float(np.mean(trend_bits)) if trend_bits else np.nan
+            mom_bits=[]
+            rv=rsi_v.iloc[-1]; mv=macd_v.iloc[-1]; sv=signal_v.iloc[-1]; hv=hist_v.iloc[-1]; hp=hist_v.iloc[-2]
+            if pd.notna(rv): mom_bits.append(float(np.clip(rv,0,100)))
+            if pd.notna(mv): mom_bits.append(100.0 if mv>0 else 0.0)
+            if pd.notna(mv) and pd.notna(sv): mom_bits.append(100.0 if mv>sv else 0.0)
+            if pd.notna(hv) and pd.notna(hp): mom_bits.append(100.0 if hv>hp else 0.0)
+            if pd.notna(ret20): mom_bits.append(float(np.clip(50+ret20*2,0,100)))
+            momentum=float(np.mean(mom_bits)) if mom_bits else np.nan
+            if pd.isna(trend) or pd.isna(momentum): continue
+            records.append({"Ticker":str(ticker),"Timeframe":tf,"TrendScore":round(trend,1),"MomentumScore":round(momentum,1),"Close":last_close,"RSI":float(rv) if pd.notna(rv) else np.nan,"Return20":ret20,"Return60":ret60,"Bars":len(d),"DataDate":pd.Timestamp(d.index[-1]).strftime("%Y-%m-%d")})
+    if not records: return pd.DataFrame()
+    out=pd.DataFrame(records)
+    for tf in ["DAILY","WEEKLY","MONTHLY"]:
+        mask=out["Timeframe"]==tf
+        part=out.loc[mask]
+        if len(part)<4:
+            out.loc[mask,"Quadrant"]="INSUFFICIENT"
+            continue
+        tcut=float(part["TrendScore"].median()); mcut=float(part["MomentumScore"].median())
+        out.loc[mask,"Quadrant"]=np.select([ (part["TrendScore"]>=tcut)&(part["MomentumScore"]>=mcut), (part["TrendScore"]<tcut)&(part["MomentumScore"]>=mcut), (part["TrendScore"]>=tcut)&(part["MomentumScore"]<mcut) ],["I","II","III"],default="IV")
+    return out
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -2523,7 +2584,7 @@ def paper_quant_metrics(ledger):
 # Main application masthead is replaced by the always-visible panorama hero below.
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.30.0 PRO · IHSG MARKET INTELLIGENCE · DUAL WATCHLIST · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.36.2 PRO · MULTI-TIMEFRAME 4-QUADRANT MAP · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
@@ -2538,7 +2599,7 @@ with st.sidebar:
     st.divider()
     st.markdown("#### 🧭 Menu Utama")
     # One unified view replaces duplicate Dashboard/Top 3/10/50/150 pages.
-    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧭 Matriks 4 Kuadran","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","🌐 Market Intelligence"]
+    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧭 Matriks 4 Kuadran","🕒 Multi-Timeframe Quadrant","🏦 Blue Chip Trend","🔎 Saham Individu","🏭 Peluang Sektor","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","🌐 Market Intelligence"]
     mode=st.radio("Pilih menu",menu_modes,index=0,key="main_view_mode",label_visibility="collapsed")
     st.caption("Tampilan ringkas. Daftar Top 3/10/50/150 digabungkan dalam Ringkasan & Kandidat.")
 
@@ -2928,6 +2989,84 @@ if mode in ["📊 Dashboard","🏆 Top 3 Actionable","🟩 Top 10 Opportunity","
 # UNIFIED ONE-SCAN VIEW — DAILY + WEEKLY + CHART
 # =========================================================
 
+if mode == "🕒 Multi-Timeframe Quadrant":
+    header("🕒 Multi-Timeframe Quadrant Intelligence", "DAILY × WEEKLY × MONTHLY · TECHNICAL CONFIRMATION")
+    st.markdown("""<div style="background:linear-gradient(110deg,#071a2b,#103b59);border:1px solid #285775;border-radius:14px;padding:14px 16px;margin:8px 0 12px"><div style="font-size:14px;font-weight:900;color:#eef7ff">Konfirmasi kekuatan saham lintas timeframe</div><div style="font-size:11px;color:#b9d1e3;margin-top:5px">Setiap timeframe dihitung dari OHLCV harian yang di-resample menjadi candle mingguan dan bulanan. Klasifikasi memakai median sampel yang diproses; hasil bukan sinyal BUY/SELL.</div></div>""",unsafe_allow_html=True)
+    full_mtf=active.get("full",pd.DataFrame()) if isinstance(active,dict) else pd.DataFrame()
+    if full_mtf is None or full_mtf.empty:
+        st.warning("Belum ada hasil scan. Jalankan Scan 600 atau gunakan snapshot tersimpan terlebih dahulu.")
+    else:
+        base=full_mtf.copy()
+        base["TechnicalScore"]=pd.to_numeric(base.get("TechnicalScore",pd.Series(index=base.index,dtype=float)),errors="coerce")
+        base=base.sort_values("TechnicalScore",ascending=False,na_position="last")
+        c1,c2=st.columns([1,2])
+        with c1: sample_n=st.selectbox("Jumlah saham untuk analisis MTF",[30,60,150],index=0,key="mtf_sample_n")
+        with c2: st.caption("Analisis MTF dijalankan atas permintaan untuk mengendalikan beban data. Data OHLCV diambil dari Yahoo Finance; hasil di-cache 15 menit per ticker.")
+        candidates=base["Ticker"].astype(str).drop_duplicates().head(int(sample_n)).tolist() if "Ticker" in base.columns else []
+        st.caption(f"Sampel terpilih: {len(candidates)} saham berdasarkan urutan Technical Score dari snapshot aktif. Ini bukan keseluruhan universe jika jumlahnya lebih besar.")
+        if st.button("🔄 Hitung / Perbarui Multi-Timeframe",type="primary",key="run_mtf_analysis"):
+            prog=st.progress(0.0,text="Menghitung timeframe Daily, Weekly, Monthly...")
+            # The cached builder processes a bounded sample; progress is finalized after the cached call.
+            mtf_result=build_multi_timeframe_quadrant(tuple(candidates))
+            prog.progress(1.0,text="Analisis selesai")
+            st.session_state["mtf_quadrant_result"]=mtf_result
+            st.session_state["mtf_quadrant_tickers"]=candidates
+        mtf_result=st.session_state.get("mtf_quadrant_result",pd.DataFrame())
+        if mtf_result is None or mtf_result.empty:
+            st.info("Belum ada hasil MTF. Klik tombol Hitung / Perbarui Multi-Timeframe. Jika data historis tidak cukup, saham akan dilewati dan tidak diberi klasifikasi palsu.")
+        else:
+            pivot=mtf_result.pivot_table(index="Ticker",columns="Timeframe",values="Quadrant",aggfunc="first").reset_index()
+            for col in ["DAILY","WEEKLY","MONTHLY"]:
+                if col not in pivot.columns: pivot[col]="INSUFFICIENT"
+            def _mtf_align(r):
+                vals=[str(r.get(x,"INSUFFICIENT")) for x in ["DAILY","WEEKLY","MONTHLY"]]
+                if "INSUFFICIENT" in vals: return "DATA INCOMPLETE"
+                if vals==["I","I","I"]: return "BULLISH ALIGNED"
+                if vals.count("I")==2: return "POSITIVE BIAS"
+                if vals.count("I")==1: return "MIXED / SHORT-TERM LEAD"
+                if len(set(vals))==1: return "WEAK ALIGNED"
+                return "CONFLICT"
+            pivot["Alignment"] = pivot.apply(_mtf_align,axis=1)
+            total=len(pivot); aligned=int((pivot["Alignment"]=="BULLISH ALIGNED").sum()); positive=int((pivot["Alignment"]=="POSITIVE BIAS").sum()); conflict=int((pivot["Alignment"]=="CONFLICT").sum())
+            metric_strip([("Saham dianalisis",str(total)),("Bullish aligned",str(aligned)),("Positive bias",str(positive)),("Conflict",str(conflict))])
+            with st.expander("📋 Buka ringkasan alignment multi-timeframe", expanded=False):
+                st.caption("Aligned = ketiga timeframe berada di kuadran I. Positive Bias = dua timeframe berada di kuadran I. Mixed = hanya satu timeframe di kuadran I. Conflict = ketiga timeframe berbeda atau tidak searah.")
+                st.dataframe(pivot.sort_values("Alignment").rename(columns={"DAILY":"Daily","WEEKLY":"Weekly","MONTHLY":"Monthly"}),use_container_width=True,hide_index=True)
+            st.markdown("### Peta 4 Kuadran per Timeframe")
+            st.caption("Setiap timeframe ditampilkan sebagai matriks 2×2. Warna titik/kartu selalu konsisten: Q1 hijau, Q2 kuning, Q3 biru, Q4 merah.")
+            qcolors={"I":("#00c896","#063a31","#65f0c4"),"II":("#f5bd4f","#3d2c08","#ffe09a"),"III":("#35a9e8","#082f49","#a5e1ff"),"IV":("#ff5964","#43151d","#ffb0b7")}
+            tf_labels=[("DAILY","DAILY · JANGKA PENDEK"),("WEEKLY","WEEKLY · JANGKA MENENGAH"),("MONTHLY","MONTHLY · JANGKA PANJANG")]
+            tf_cols=st.columns(3,gap="small")
+            for tf_i,(tf_key,tf_label) in enumerate(tf_labels):
+                part_tf=mtf_result[mtf_result["Timeframe"]==tf_key].copy()
+                with tf_cols[tf_i]:
+                    st.markdown(f'<div style="background:linear-gradient(110deg,#0b2c46,#104565);border:1px solid #28769b;border-radius:11px 11px 0 0;padding:10px 12px;text-align:center;font-size:13px;font-weight:950;letter-spacing:.5px;color:#f4faff">{tf_label}</div>',unsafe_allow_html=True)
+                    # Visual layout follows the standard quadrant axes: trend increases left-to-right;
+                    # momentum increases bottom-to-top. The color palette matches the main 4-quadrant map.
+                    cells=[("II","WEAK TREND · IMPROVING MOMENTUM"),("I","STRONG TREND · POSITIVE MOMENTUM"),("IV","WEAK TREND · NEGATIVE MOMENTUM"),("III","STRONG TREND · WEAKENING MOMENTUM")]
+                    cell_cols=st.columns(2,gap="small")
+                    for cell_idx,(qcode,qdesc) in enumerate(cells):
+                        qpart=part_tf[part_tf["Quadrant"]==qcode]
+                        bg,fg,edge=qcolors[qcode]
+                        names=qpart["Ticker"].astype(str).tolist() if "Ticker" in qpart.columns else []
+                        shown=names[:12]
+                        chips="".join([f'<span style="display:inline-block;background:{bg};color:#061522;border:1px solid {edge};border-radius:5px;padding:3px 5px;margin:2px;font-size:10px;font-weight:900">{name}</span>' for name in shown])
+                        if not names: chips='<span style="font-size:10px;color:#a9bdcf">Belum ada saham</span>'
+                        if len(names)>len(shown): chips+=f'<span style="font-size:10px;color:#e7f2fc;margin-left:3px">+{len(names)-len(shown)} lainnya</span>'
+                        with cell_cols[cell_idx%2]:
+                            st.markdown(f'<div style="min-height:112px;background:{bg}18;border:1px solid {edge};border-top:4px solid {bg};border-radius:0 0 9px 9px;padding:7px 7px 8px;margin-bottom:7px"><div style="font-size:12px;font-weight:950;color:{fg};margin-bottom:3px">KUADRAN {qcode} <span style="font-size:9px;font-weight:650;opacity:.9">· {len(names)} saham</span></div><div style="font-size:9px;color:#d9e7f3;line-height:1.25;margin-bottom:5px">{qdesc}</div><div style="line-height:1.8">{chips}</div></div>',unsafe_allow_html=True)
+                    insufficient=part_tf[part_tf["Quadrant"]=="INSUFFICIENT"]
+                    if not insufficient.empty:
+                        st.caption(f"Data belum cukup: {len(insufficient)} saham — tidak dipaksakan masuk kuadran.")
+            st.markdown('<div style="display:flex;flex-wrap:wrap;gap:8px;margin:3px 0 12px">'+''.join([f'<span style="background:{qcolors[k][0]};color:#061522;border-radius:6px;padding:5px 9px;font-size:10px;font-weight:900">KUADRAN {k}</span>' for k in ["I","II","III","IV"]])+'</div>',unsafe_allow_html=True)
+            detail=mtf_result.sort_values(["Ticker","Timeframe"])
+            with st.expander("📊 Buka detail skor dan kondisi timeframe", expanded=False):
+                st.dataframe(detail,use_container_width=True,hide_index=True)
+                st.download_button("Unduh hasil Multi-Timeframe CSV",mtf_result.to_csv(index=False).encode("utf-8-sig"),file_name="anak_hasian_multi_timeframe_quadrant_v11_36_2.csv",mime="text/csv")
+            st.caption("Batas kuadran dihitung terpisah untuk masing-masing timeframe berdasarkan median sampel yang berhasil diproses. Karena itu, kuadran Daily, Weekly, dan Monthly menunjukkan posisi relatif dalam sampel pada timeframe masing-masing, bukan ambang harga absolut yang sama.")
+    st.stop()
+
+
 if mode == "🧭 Matriks 4 Kuadran":
     header("🧭 Matriks 4 Kuadran Saham", "TECHNICAL TREND × MOMENTUM · PERIODIC RECLASSIFICATION")
     st.markdown("""
@@ -3223,7 +3362,111 @@ if mode == "🧭 Matriks 4 Kuadran":
                             _one_hist["snapshot_label"]=pd.to_datetime(_one_hist["captured_at"],errors="coerce").dt.strftime("%d %b %H:%M")
                             st.dataframe(_one_hist[["snapshot_label","quadrant","trend_score","momentum_score","close_price"]].rename(columns={"snapshot_label":"Waktu","quadrant":"Kuadran","trend_score":"Trend Score","momentum_score":"Momentum Score","close_price":"Harga"}),use_container_width=True,hide_index=True)
                     st.download_button("Unduh backup histori kuadran (CSV)",qhist.to_csv(index=False).encode("utf-8-sig"),file_name="anak_hasian_quadrant_migration_history.csv",mime="text/csv")
-                st.caption("Catatan: garis batas kuadran memakai median universe saat ini sehingga posisi historis dapat dipengaruhi perubahan komposisi universe. Database SQLite tersimpan di filesystem runtime aplikasi; pada layanan cloud, data lokal dapat hilang saat instance/redeploy diganti. Unduh CSV secara berkala untuk backup. Ini adalah tracker perpindahan, bukan probabilitas prediksi atau sinyal BUY/SELL.")
+                # Statistical Migration Engine V11.35.0.
+                # Uses only persisted observations. It does not infer missing sessions or fabricate outcomes.
+                st.markdown("### Statistical Migration Intelligence · hasil historis")
+                st.caption("Analisis ini dibangun dari snapshot yang benar-benar tersimpan. Untuk menghindari hitung ganda intrahari, digunakan observasi terakhir per saham per tanggal. Horizon return dihitung dari jumlah tanggal observasi berikutnya yang tersedia, bukan diasumsikan sebagai sesi bursa lengkap.")
+                if qhist.empty:
+                    st.info("Belum tersedia histori snapshot. Statistik migrasi akan terbentuk setelah data kuadran tersimpan pada beberapa tanggal.")
+                else:
+                    _stat_hist=qhist.copy()
+                    _stat_hist["captured_dt"]=pd.to_datetime(_stat_hist["captured_at"],errors="coerce",utc=True)
+                    _stat_hist=_stat_hist.dropna(subset=["captured_dt","ticker","quadrant"])
+                    _stat_hist["obs_date"]=_stat_hist["captured_dt"].dt.strftime("%Y-%m-%d")
+                    _stat_hist=_stat_hist.sort_values("captured_dt").drop_duplicates(["ticker","obs_date"],keep="last")
+                    _stat_hist=_stat_hist.sort_values(["ticker","captured_dt"])
+                    _migration_events=[]
+                    _q1_entries=[]
+                    _return_rows=[]
+                    for _ticker,_group in _stat_hist.groupby("ticker",sort=False):
+                        _group=_group.sort_values("captured_dt").reset_index(drop=True)
+                        if len(_group)<2:
+                            continue
+                        _prev_q=_group["quadrant"].shift(1)
+                        _changed=_group.index[(_prev_q.notna()) & (_prev_q!=_group["quadrant"])].tolist()
+                        for _pos in _changed:
+                            _event=_group.iloc[_pos]
+                            _from=str(_group.iloc[_pos-1]["quadrant"])
+                            _to=str(_event["quadrant"])
+                            _event_dt=_event["captured_dt"]
+                            _entry_px=pd.to_numeric(pd.Series([_event.get("close_price")]),errors="coerce").iloc[0]
+                            _migration_events.append({"Ticker":str(_ticker),"Tanggal":_event_dt.strftime("%Y-%m-%d"),"Dari":_from,"Ke":_to,"Harga saat migrasi":_entry_px})
+                            if _to!="I" or pd.isna(_entry_px) or _entry_px<=0:
+                                continue
+                            _stayed=(len(_group)>_pos+2 and str(_group.iloc[_pos+1]["quadrant"])=="I" and str(_group.iloc[_pos+2]["quadrant"])=="I")
+                            _evaluated=(len(_group)>_pos+2)
+                            _row_q1={"Ticker":str(_ticker),"Tanggal":_event_dt.strftime("%Y-%m-%d"),"Dari":_from,"Harga Masuk":float(_entry_px),"Bertahan 2 observasi":bool(_stayed) if _evaluated else None}
+                            _future_closes=[]
+                            for _h in [5,10,20,60]:
+                                _future_pos=_pos+_h
+                                _ret=np.nan
+                                if _future_pos<len(_group):
+                                    _future_px=pd.to_numeric(pd.Series([_group.iloc[_future_pos].get("close_price")]),errors="coerce").iloc[0]
+                                    if pd.notna(_future_px) and _entry_px>0:
+                                        _ret=(float(_future_px)/float(_entry_px)-1.0)*100.0
+                                        _future_closes.append(float(_future_px))
+                                _row_q1[f"Return +{_h} observasi (%)"]=_ret
+                            _path=_group.iloc[_pos:min(len(_group),_pos+21)]["close_price"].apply(pd.to_numeric,errors="coerce").dropna()
+                            _mdd=np.nan
+                            if len(_path)>=2:
+                                _dd=(_path/_path.cummax()-1.0)*100.0
+                                _mdd=float(_dd.min())
+                            _row_q1["Max DD 20 observasi (%)"]=_mdd
+                            _q1_entries.append(_row_q1)
+                    _events_df=pd.DataFrame(_migration_events)
+                    _q1_df=pd.DataFrame(_q1_entries)
+                    _observed_dates=int(_stat_hist["obs_date"].nunique())
+                    _unique_tickers=int(_stat_hist["ticker"].nunique())
+                    _q1_count=len(_q1_df)
+                    _evaluated_q1=_q1_df[_q1_df["Bertahan 2 observasi"].notna()] if not _q1_df.empty else pd.DataFrame()
+                    _success_rate=float(_evaluated_q1["Bertahan 2 observasi"].astype(bool).mean()*100) if not _evaluated_q1.empty else np.nan
+                    _false_rate=(100.0-_success_rate) if pd.notna(_success_rate) else np.nan
+                    _ret20=_q1_df["Return +20 observasi (%)"].dropna() if not _q1_df.empty else pd.Series(dtype=float)
+                    _win20=float((_ret20>0).mean()*100) if len(_ret20) else np.nan
+                    _avg20=float(_ret20.mean()) if len(_ret20) else np.nan
+                    _median20=float(_ret20.median()) if len(_ret20) else np.nan
+                    _mdd_values=_q1_df["Max DD 20 observasi (%)"].dropna() if not _q1_df.empty else pd.Series(dtype=float)
+                    _median_mdd=float(_mdd_values.median()) if len(_mdd_values) else np.nan
+                    def _stat_fmt(_v,_suffix=""):
+                        return f"{_v:.1f}{_suffix}" if pd.notna(_v) else "N/A"
+                    metric_strip([
+                        ("Tanggal observasi",str(_observed_dates)),
+                        ("Saham terpantau",str(_unique_tickers)),
+                        ("Seluruh perpindahan",str(len(_events_df))),
+                        ("Entry ke Kuadran I",str(_q1_count)),
+                    ])
+                    _stat_cols=st.columns(4)
+                    _stat_cards=[
+                        ("Q1 SUSTAIN RATE",_stat_fmt(_success_rate,"%"),f"Sampel evaluabel: {len(_evaluated_q1)}"),
+                        ("FALSE TRANSITION",_stat_fmt(_false_rate,"%"),"Tidak bertahan 2 observasi"),
+                        ("WIN RATE · +20 OBS",_stat_fmt(_win20,"%"),f"Sampel return: {len(_ret20)}"),
+                        ("AVERAGE RETURN · +20 OBS",_stat_fmt(_avg20,"%"),f"Median: {_stat_fmt(_median20,'%')}"),
+                    ]
+                    for _col,(_label,_value,_note) in zip(_stat_cols,_stat_cards):
+                        with _col:
+                            st.markdown(f'<div class="metric-card"><div class="metric-label">{_label}</div><div class="metric-value">{_value}</div><div class="small-note">{_note}</div></div>',unsafe_allow_html=True)
+                    _horizon_rows=[]
+                    if not _q1_df.empty:
+                        for _h in [5,10,20,60]:
+                            _series=_q1_df[f"Return +{_h} observasi (%)"].dropna()
+                            _horizon_rows.append({"Horizon observasi":f"+{_h}","Jumlah sampel":len(_series),"Rata-rata return (%)":round(float(_series.mean()),2) if len(_series) else np.nan,"Median return (%)":round(float(_series.median()),2) if len(_series) else np.nan,"Win rate (%)":round(float((_series>0).mean()*100),1) if len(_series) else np.nan})
+                    if _horizon_rows:
+                        st.markdown("**Forward Return setelah masuk Kuadran I**")
+                        st.dataframe(pd.DataFrame(_horizon_rows),use_container_width=True,hide_index=True)
+                    if not _events_df.empty:
+                        with st.expander(f"Riwayat event migrasi ({len(_events_df)} event)",expanded=False):
+                            st.dataframe(_events_df.sort_values("Tanggal",ascending=False),use_container_width=True,hide_index=True)
+                            st.download_button("Unduh event migrasi CSV",_events_df.to_csv(index=False).encode("utf-8-sig"),file_name="anak_hasian_migration_events_v11_35.csv",mime="text/csv")
+                    if not _q1_df.empty:
+                        with st.expander(f"Detail entry Kuadran I ({len(_q1_df)} event)",expanded=False):
+                            st.dataframe(_q1_df.sort_values("Tanggal",ascending=False),use_container_width=True,hide_index=True)
+                            st.download_button("Unduh statistik entry Kuadran I CSV",_q1_df.to_csv(index=False).encode("utf-8-sig"),file_name="anak_hasian_q1_entry_statistics_v11_35.csv",mime="text/csv")
+                    if _observed_dates<30 or _q1_count<30:
+                        st.warning(f"Sampel masih terbatas: {_observed_dates} tanggal observasi dan {_q1_count} event masuk Kuadran I. Angka di atas bersifat eksploratif, belum layak dianggap probabilitas atau bukti statistik yang kuat.")
+                    else:
+                        st.success("Sampel historis sudah lebih luas, tetapi tetap perlu pengujian out-of-sample dan pemeriksaan bias sebelum dipakai sebagai dasar strategi.")
+                    st.caption(f"Maximum drawdown median setelah entry (hingga 20 observasi): {_stat_fmt(_median_mdd,'%')}. Statistik ini dihitung hanya dari harga yang tersimpan. Data yang hilang tidak diisi atau diinterpolasi.")
+                st.caption("Catatan: garis batas kuadran memakai median universe saat ini sehingga posisi historis dapat dipengaruhi perubahan komposisi universe. Database SQLite tersimpan di filesystem runtime aplikasi; pada layanan cloud, data lokal dapat hilang saat instance/redeploy diganti. Unduh CSV secara berkala untuk backup. Statistik ini bersifat deskriptif, bukan probabilitas prediksi atau sinyal BUY/SELL.")
     st.stop()
 
 
