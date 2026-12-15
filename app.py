@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.39.1 PRO · QUANT RANKING CARDS"
+APP_VERSION = "V11.41.0 PRO · CONSOLIDATED RELEASE"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -2071,6 +2071,149 @@ def build_advanced_quant_ranking(snapshot):
     x["_QuantDispositionOrder"]=x["QuantDisposition"].map(disp_order).fillna(5)
     return x.sort_values(["_QuantDispositionOrder","QuantitativeScore"],ascending=[True,False],kind="stable",na_position="last").drop(columns=["_QuantDispositionOrder"]).reset_index(drop=True)
 
+
+# =========================================================
+# V11.40 QUANTITATIVE SIGNAL VALIDATION — exploratory historical study
+# =========================================================
+def run_quant_signal_validation(tickers, lookback_months=6, step_sessions=10, top_n=10):
+    """
+    Reconstructs historical technical snapshots using only bars available up to
+    each signal date, ranks that cross-section, then measures subsequent returns.
+    Cohort is selected from the current active universe: results are exploratory
+    and subject to survivorship/current-universe selection bias.
+    """
+    names = list(dict.fromkeys([str(t).upper().replace(".JK", "") for t in tickers if str(t).strip()]))
+    names = names[:60]
+    if len(names) < 5:
+        return pd.DataFrame(), pd.DataFrame(), "At least 5 tickers are required."
+
+    histories = {}
+    for ticker in names:
+        try:
+            hist = load_data(ticker, period="2y", interval="1d")
+            if hist is not None and not hist.empty and len(hist) >= 240:
+                hist = hist.copy()
+                hist.index = pd.to_datetime(hist.index)
+                histories[ticker] = hist.sort_index()
+        except Exception:
+            continue
+
+    if len(histories) < 5:
+        return pd.DataFrame(), pd.DataFrame(), "Fewer than 5 tickers have at least 240 daily bars."
+
+    common_dates = sorted(set.intersection(*[
+        set(h.index.normalize()) for h in histories.values()
+    ])) if histories else []
+    # Use dates represented in at least 70% of loaded histories.
+    all_dates = sorted(set().union(*[set(h.index.normalize()) for h in histories.values()]))
+    if len(all_dates) < 230:
+        return pd.DataFrame(), pd.DataFrame(), "Insufficient common history for a meaningful forward-return study."
+
+    # Choose historical signal dates over the requested recent window.
+    end_pos = len(all_dates) - 21
+    start_pos = max(220, end_pos - int(lookback_months * 21))
+    signal_dates = all_dates[start_pos:end_pos: max(1, int(step_sessions))]
+    if not signal_dates:
+        return pd.DataFrame(), pd.DataFrame(), "No eligible historical signal dates."
+
+    benchmark = load_data("^JKSE", period="2y", interval="1d")
+    if benchmark is not None and not benchmark.empty:
+        benchmark = benchmark.copy()
+        benchmark.index = pd.to_datetime(benchmark.index)
+        benchmark_close = pd.to_numeric(benchmark["Close"], errors="coerce").dropna()
+    else:
+        benchmark_close = pd.Series(dtype=float)
+
+    observations = []
+    detail_rows = []
+    for signal_date in signal_dates:
+        feature_rows = []
+        forward_lookup = {}
+        for ticker, hist in histories.items():
+            hist_norm = hist.index.normalize()
+            pos_arr = np.flatnonzero(hist_norm == signal_date)
+            if len(pos_arr) == 0:
+                continue
+            pos = int(pos_arr[-1])
+            if pos < 220 or pos + 20 >= len(hist):
+                continue
+            window = hist.iloc[:pos + 1]
+            metrics = analyze(window)
+            if not metrics:
+                continue
+            close_now = float(hist["Close"].iloc[pos])
+            future = {}
+            for horizon in (5, 10, 20):
+                future[horizon] = (
+                    float(hist["Close"].iloc[pos + horizon]) / close_now - 1
+                ) * 100
+            row = {"Ticker": ticker, **metrics, "Status": metrics.get("Status", "WAIT"),
+                   "PriceActionGuard": metrics.get("PriceActionGuard", "NO_PA_VETO"),
+                   "DataStatus": "VALID"}
+            feature_rows.append(row)
+            forward_lookup[ticker] = future
+
+        if len(feature_rows) < 5:
+            continue
+        cross = build_advanced_quant_ranking(pd.DataFrame(feature_rows))
+        if cross.empty:
+            continue
+        eligible = cross[
+            ~cross["QuantDisposition"].astype(str).str.contains("BLOCKED|REVIEW", case=False, regex=True)
+            & cross["QuantitativeScore"].notna()
+        ].head(top_n)
+        if eligible.empty:
+            continue
+
+        for horizon in (5, 10, 20):
+            values = [forward_lookup[t][horizon] for t in eligible["Ticker"].astype(str) if t in forward_lookup]
+            if not values:
+                continue
+            avg_ret = float(np.mean(values))
+            med_ret = float(np.median(values))
+            bench_ret = np.nan
+            try:
+                bidx = benchmark_close.index.normalize()
+                bpos = np.flatnonzero(bidx == signal_date)
+                if len(bpos) and int(bpos[-1]) + horizon < len(benchmark_close):
+                    bp = int(bpos[-1])
+                    bench_ret = (float(benchmark_close.iloc[bp + horizon]) /
+                                 float(benchmark_close.iloc[bp]) - 1) * 100
+            except Exception:
+                pass
+            excess = avg_ret - bench_ret if np.isfinite(bench_ret) else np.nan
+            hit = float(np.mean([v > bench_ret for v in values]) * 100) if np.isfinite(bench_ret) else np.nan
+            observations.append({
+                "Signal Date": pd.Timestamp(signal_date).strftime("%Y-%m-%d"),
+                "Horizon": f"{horizon}D",
+                "Candidates": len(values),
+                "Avg Return %": avg_ret,
+                "Median Return %": med_ret,
+                "IHSG Return %": bench_ret,
+                "Excess Return %": excess,
+                "Beat IHSG %": hit
+            })
+            for ticker, ret in zip(
+                [t for t in eligible["Ticker"].astype(str) if t in forward_lookup], values
+            ):
+                detail_rows.append({
+                    "Signal Date": pd.Timestamp(signal_date).strftime("%Y-%m-%d"),
+                    "Horizon": f"{horizon}D",
+                    "Ticker": ticker,
+                    "Quant Score": float(eligible.loc[eligible["Ticker"].astype(str).eq(ticker), "QuantitativeScore"].iloc[0]),
+                    "Forward Return %": ret
+                })
+
+    summary = pd.DataFrame(observations)
+    details = pd.DataFrame(detail_rows)
+    if summary.empty:
+        return summary, details, "No eligible observations were produced. Check data coverage and sample size."
+    return summary, details, (
+        f"Exploratory cohort: {len(histories)} tickers loaded from the current active universe; "
+        f"{summary['Signal Date'].nunique()} historical signal dates."
+    )
+
+
 # =========================================================
 # PRESENTATION HELPERS
 # =========================================================
@@ -2777,7 +2920,7 @@ def paper_quant_metrics(ledger):
 # Main application masthead is replaced by the always-visible panorama hero below.
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.39.0 PRO · ADVANCED QUANTITATIVE RANKING · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.41.0 PRO · CONSOLIDATED RELEASE · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
@@ -2872,6 +3015,57 @@ if mode == "📐 Advanced Quant Ranking":
     if qdf.empty:
         st.warning("Data teknikal belum cukup untuk membentuk ranking.")
         st.stop()
+
+    st.markdown("### Historical Signal Validation")
+    st.caption("Uji eksploratif: skor direkonstruksi dari data yang tersedia sampai setiap tanggal sinyal, lalu return 5/10/20 sesi berikutnya dibandingkan dengan IHSG. Cohort berasal dari universe aktif saat ini, sehingga belum bebas survivorship/current-universe bias.")
+    with st.expander("⚙️ Pengaturan pengujian historis", expanded=False):
+        v1, v2, v3 = st.columns(3)
+        with v1:
+            validation_months = st.selectbox("Periode historis", [3, 6, 9, 12], index=1, key="qv_months")
+        with v2:
+            validation_step = st.selectbox("Jarak antar-sinyal", [5, 10, 15, 20], index=1, key="qv_step")
+        with v3:
+            validation_topn = st.selectbox("Kandidat per tanggal", [5, 10, 15, 20], index=1, key="qv_topn")
+        validation_universe = st.selectbox("Ukuran cohort ticker", [20, 30, 40, 60], index=2, key="qv_universe")
+    validation_tickers = qdf[qdf["QuantitativeScore"].notna()]["Ticker"].astype(str).head(validation_universe).tolist()
+    if st.button("▶ Jalankan Historical Signal Validation", key="run_quant_validation"):
+        with st.spinner("Mengunduh dan merekonstruksi data historis EOD. Proses dapat memerlukan waktu..."):
+            vsummary, vdetails, vnote = run_quant_signal_validation(
+                validation_tickers, validation_months, validation_step, validation_topn
+            )
+        st.session_state["quant_validation_summary"] = vsummary
+        st.session_state["quant_validation_details"] = vdetails
+        st.session_state["quant_validation_note"] = vnote
+    if "quant_validation_summary" in st.session_state:
+        vsummary = st.session_state["quant_validation_summary"]
+        vdetails = st.session_state.get("quant_validation_details", pd.DataFrame())
+        st.caption(st.session_state.get("quant_validation_note", ""))
+        if vsummary is not None and not vsummary.empty:
+            vmetrics = vsummary.groupby("Horizon", sort=False).agg(
+                Signals=("Signal Date", "nunique"),
+                AvgReturn=("Avg Return %", "mean"),
+                AvgExcess=("Excess Return %", "mean"),
+                BeatIHSG=("Beat IHSG %", "mean")
+            ).reset_index()
+            vm1, vm2, vm3 = st.columns(3)
+            for horizon in ["5D", "10D", "20D"]:
+                rowv = vmetrics[vmetrics["Horizon"].eq(horizon)]
+                if not rowv.empty:
+                    with [vm1, vm2, vm3][["5D", "10D", "20D"].index(horizon)]:
+                        st.metric(f"Rata-rata excess {horizon}", f"{rowv['AvgExcess'].iloc[0]:+.2f}%")
+                        st.caption(f"Beat IHSG: {rowv['BeatIHSG'].iloc[0]:.1f}% · {int(rowv['Signals'].iloc[0])} tanggal sinyal")
+            st.markdown("**Ringkasan per tanggal sinyal**")
+            st.dataframe(vsummary, use_container_width=True, hide_index=True)
+            st.download_button("Unduh hasil validasi ringkas CSV", vsummary.to_csv(index=False).encode("utf-8-sig"),
+                               file_name="anak_hasian_quant_validation_summary_v11_40.csv", mime="text/csv")
+            if vdetails is not None and not vdetails.empty:
+                with st.expander("📋 Detail kandidat dan forward return", expanded=False):
+                    st.dataframe(vdetails, use_container_width=True, hide_index=True)
+                    st.download_button("Unduh detail kandidat CSV", vdetails.to_csv(index=False).encode("utf-8-sig"),
+                                       file_name="anak_hasian_quant_validation_details_v11_40.csv", mime="text/csv")
+        else:
+            st.warning(st.session_state.get("quant_validation_note", "Belum ada hasil validasi."))
+    st.divider()
     qvalid=qdf[qdf["QuantitativeScore"].notna()].copy()
     qa,qb,qc,qd=st.columns(4)
     qa.metric("Saham dinilai",f"{len(qvalid)}")
