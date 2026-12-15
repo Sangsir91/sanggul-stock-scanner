@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.41.0 PRO · CONSOLIDATED RELEASE"
+APP_VERSION = "V11.41.1 PRO · SECTOR ROTATION HIGH CONTRAST"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -2920,7 +2920,7 @@ def paper_quant_metrics(ledger):
 # Main application masthead is replaced by the always-visible panorama hero below.
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.41.0 PRO · CONSOLIDATED RELEASE · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.41.1 PRO · SECTOR ROTATION HIGH CONTRAST · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
@@ -3054,10 +3054,11 @@ if mode == "📐 Advanced Quant Ranking":
                     with [vm1, vm2, vm3][["5D", "10D", "20D"].index(horizon)]:
                         st.metric(f"Rata-rata excess {horizon}", f"{rowv['AvgExcess'].iloc[0]:+.2f}%")
                         st.caption(f"Beat IHSG: {rowv['BeatIHSG'].iloc[0]:.1f}% · {int(rowv['Signals'].iloc[0])} tanggal sinyal")
-            st.markdown("**Ringkasan per tanggal sinyal**")
-            st.dataframe(vsummary, use_container_width=True, hide_index=True)
-            st.download_button("Unduh hasil validasi ringkas CSV", vsummary.to_csv(index=False).encode("utf-8-sig"),
-                               file_name="anak_hasian_quant_validation_summary_v11_40.csv", mime="text/csv")
+            with st.expander("📅 Ringkasan per tanggal sinyal · klik untuk membuka", expanded=False):
+                st.caption("Rekap hasil historis dikelompokkan berdasarkan tanggal sinyal dan horizon. Buka panel ini saat ingin memeriksa detail performa.")
+                st.dataframe(vsummary, use_container_width=True, hide_index=True)
+                st.download_button("Unduh hasil validasi ringkas CSV", vsummary.to_csv(index=False).encode("utf-8-sig"),
+                                   file_name="anak_hasian_quant_validation_summary_v11_41_2.csv", mime="text/csv")
             if vdetails is not None and not vdetails.empty:
                 with st.expander("📋 Detail kandidat dan forward return", expanded=False):
                     st.dataframe(vdetails, use_container_width=True, hide_index=True)
@@ -3178,11 +3179,36 @@ if mode == "🧭 Sector Rotation Intelligence":
         if not plot_df.empty:
             color_map={"Leading":"#19c995","Improving":"#43a5e8","Weakening":"#f0b84b","Lagging":"#ef6675","Mixed":"#9aaec0","Insufficient Data":"#718096"}
             fig_sr=px.scatter(plot_df,x="Relative Strength 20D vs IHSG",y="Breadth Above MA20 %",size="Stocks",color="Classification",color_discrete_map=color_map,hover_name="Sector",hover_data={"Stocks":True,"Return 20D %":':.2f',"Return 60D %":':.2f',"Rotation Score":':.1f'},size_max=42)
-            fig_sr.add_vline(x=0,line_dash="dash",line_color="#7894ad",opacity=.7)
-            fig_sr.add_hline(y=50,line_dash="dash",line_color="#7894ad",opacity=.7)
-            fig_sr.update_layout(height=430,paper_bgcolor="#081a2a",plot_bgcolor="#081a2a",font=dict(color="#d7e7f5",size=11),legend_title_text="Stage",margin=dict(l=15,r=15,t=20,b=15))
-            fig_sr.update_xaxes(title="Relative Strength 20D vs IHSG (percentage points)",gridcolor="rgba(130,160,185,.16)")
-            fig_sr.update_yaxes(title="Saham di atas MA20 (%)",range=[0,100],gridcolor="rgba(130,160,185,.16)")
+            # High-contrast TradingView-inspired styling for dark dashboard.
+            fig_sr.add_vline(x=0,line_dash="dash",line_color="#EAF4FF",line_width=2,opacity=.9)
+            fig_sr.add_hline(y=50,line_dash="dash",line_color="#EAF4FF",line_width=2,opacity=.9)
+            fig_sr.update_layout(
+                height=470,
+                paper_bgcolor="#061525",
+                plot_bgcolor="#0A2034",
+                font=dict(family="Arial, sans-serif",color="#F4F8FF",size=14),
+                legend_title=dict(text="STAGE / TAHAP ROTASI",font=dict(color="#FFFFFF",size=14)),
+                legend=dict(font=dict(color="#F4F8FF",size=13),bgcolor="rgba(6,21,37,.92)",bordercolor="#42627D",borderwidth=1),
+                margin=dict(l=24,r=24,t=24,b=24),
+                hoverlabel=dict(bgcolor="#102D46",bordercolor="#8DB6D8",font=dict(color="#FFFFFF",size=13)),
+            )
+            fig_sr.update_xaxes(
+                title=dict(text="RELATIVE STRENGTH 20D VS IHSG (percentage points)",font=dict(color="#FFFFFF",size=14)),
+                tickfont=dict(color="#EAF4FF",size=13),
+                gridcolor="rgba(210,230,250,.22)",
+                zeroline=False,
+                showline=True,linecolor="#B8D0E5",linewidth=1,
+                ticks="outside",tickcolor="#B8D0E5"
+            )
+            fig_sr.update_yaxes(
+                title=dict(text="SAHAM DI ATAS MA20 (%)",font=dict(color="#FFFFFF",size=14)),
+                range=[0,100],dtick=10,
+                tickfont=dict(color="#EAF4FF",size=13),
+                gridcolor="rgba(210,230,250,.22)",
+                zeroline=False,
+                showline=True,linecolor="#B8D0E5",linewidth=1,
+                ticks="outside",tickcolor="#B8D0E5"
+            )
             st.plotly_chart(fig_sr,use_container_width=True,config={"displaylogo":False})
         else:
             st.info("Peta belum dapat dibuat karena data Relative Strength atau breadth belum cukup.")
