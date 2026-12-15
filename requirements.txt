@@ -1,8 +1,7 @@
-streamlit>=1.32
-pandas>=2.2
-numpy>=1.24
-yfinance>=0.2.40
-plotly>=5.18
-requests>=2.31
-
+streamlit>=1.40,<2
+pandas>=2.2,<4
+numpy>=1.26,<3
+yfinance>=0.2.50
+plotly>=5.24
 streamlit-autorefresh>=1.0.1
+openpyxl>=3.1
