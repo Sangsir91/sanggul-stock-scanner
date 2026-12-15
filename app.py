@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.41.1 PRO · SECTOR ROTATION HIGH CONTRAST"
+APP_VERSION = "V11.42.1 PRO · HIGH-CONTRAST SECTOR ROTATION"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -2920,7 +2920,7 @@ def paper_quant_metrics(ledger):
 # Main application masthead is replaced by the always-visible panorama hero below.
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.41.1 PRO · SECTOR ROTATION HIGH CONTRAST · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.42.1 PRO · SECTOR ROTATION HIGH CONTRAST · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
@@ -3120,6 +3120,87 @@ if mode == "📐 Advanced Quant Ranking":
             </div>'''
             with card_cols[j]:
                 st.markdown(card_html,unsafe_allow_html=True)
+
+    st.divider()
+    st.markdown("### Top 20 Multi-Horizon Intelligence")
+    st.caption("Top 20 tetap menjadi discovery ranking. Panel berikut memetakan kandidat ke Daily Potential dan Weekly Potential menggunakan mesin teknikal masing-masing. Kandidat BLOCKED, REVIEW, bearish/invalidation, atau data tidak memadai tidak dipromosikan.")
+    qeligible = qdf[~qdf["QuantDisposition"].astype(str).str.upper().str.contains("BLOCKED|REVIEW", regex=True)].copy()
+    eligible_tickers = set(qeligible["Ticker"].astype(str).str.upper())
+
+    # Daily fit reuses the established Daily candidate engine and its existing gates.
+    daily_h = daily_table(qfull)
+    if daily_h is not None and not daily_h.empty:
+        daily_h = daily_h[daily_h["Ticker"].astype(str).str.upper().isin(eligible_tickers)].copy()
+        daily_pool = daily_h.get("DailyPool", pd.Series("", index=daily_h.index)).astype(str).str.upper()
+        daily_h = daily_h[daily_pool.isin(["EXECUTION-QUALIFIED", "CONSTRUCTIVE / WAIT"])].copy()
+        daily_h = daily_h.sort_values(["DailyRankTier", "DailyScore"], ascending=[True, False]).head(10)
+    else:
+        daily_h = pd.DataFrame()
+
+    # Weekly fit reuses the cached weekly candle-analysis engine for the Top 20 universe.
+    weekly_source = qeligible.sort_values("QuantitativeScore", ascending=False).head(20).copy()
+    weekly_h = weekly_candidates(weekly_source) if not weekly_source.empty else pd.DataFrame()
+    if weekly_h is not None and not weekly_h.empty:
+        weekly_h = weekly_h[weekly_h["Ticker"].astype(str).str.upper().isin(eligible_tickers)].copy()
+        wstatus = weekly_h.get("WeeklyStatus", pd.Series("", index=weekly_h.index)).astype(str).str.upper()
+        weekly_h = weekly_h[~wstatus.str.contains("BEARISH|INVALIDATION", regex=True)].copy()
+        weekly_h = weekly_h.sort_values("WeeklyScore", ascending=False).head(10)
+    else:
+        weekly_h = pd.DataFrame()
+
+    with st.expander(f"⚡ Daily Potential · {len(daily_h)} kandidat · klik untuk membuka", expanded=False):
+        st.caption("Kandidat Daily memakai mesin Daily yang sudah ada. ACTIONABLE tetap memerlukan konfirmasi data live, Risk Gate, trigger, dan kondisi pasar; WATCH bukan perintah entry.")
+        if daily_h.empty:
+            st.info("Belum ada kandidat Daily yang lolos filter teknikal dan data pada snapshot aktif. Sistem tidak memaksakan kuota 10 saham.")
+        else:
+            for start in range(0, len(daily_h), 3):
+                cols_h = st.columns(3, gap="small")
+                for j, (_, rrh) in enumerate(daily_h.iloc[start:start+3].iterrows()):
+                    t = html.escape(str(rrh.get("Ticker", "—")))
+                    disp_h = html.escape(str(rrh.get("DailyDisposition", "WATCH")))
+                    setup_h = html.escape(str(rrh.get("Setup", "—")))
+                    score_h = fmt(rrh.get("DailyScore"), 1)
+                    px_h = fmt(rrh.get("CurrentPrice", rrh.get("Close")), 0)
+                    rsi_h = fmt(rrh.get("RSI"), 1)
+                    vol_h = fmt(rrh.get("VolumeRatio"), 2)
+                    reason_h = html.escape(str(rrh.get("DailyRankReason", "Perlu pemeriksaan chart.")))
+                    cols_h[j].markdown(
+                        f"""<div style="background:#173B50;border:1px solid #4C7892;border-radius:10px;padding:11px;min-height:142px;">
+                        <div style="font-size:19px;font-weight:900;color:#FFFFFF;">{t}</div>
+                        <div style="font-size:11px;color:#CDE8FA;font-weight:800;margin:4px 0;">{disp_h}</div>
+                        <div style="font-size:12px;color:#FFFFFF;">Daily Score <b>{score_h}</b> · Harga {px_h}</div>
+                        <div style="font-size:11px;color:#D5E7F5;">Setup: {setup_h} · RSI {rsi_h} · Vol Ratio {vol_h}</div>
+                        <div style="font-size:10px;color:#BFD7E8;margin-top:6px;">{reason_h}</div></div>""",
+                        unsafe_allow_html=True
+                    )
+
+    with st.expander(f"📅 Weekly Potential · {len(weekly_h)} kandidat · klik untuk membuka", expanded=False):
+        st.caption("Kandidat Weekly berasal dari analisis candle mingguan tersendiri. Statusnya WATCH/WAIT untuk konfirmasi; analisis mingguan saja tidak mengeluarkan status READY atau BUY.")
+        if weekly_h.empty:
+            st.info("Belum ada kandidat Weekly yang lolos pemeriksaan tren dan price action dari Top 20. Sistem tidak memaksakan kuota 10 saham.")
+        else:
+            for start in range(0, len(weekly_h), 3):
+                cols_w = st.columns(3, gap="small")
+                for j, (_, rrw) in enumerate(weekly_h.iloc[start:start+3].iterrows()):
+                    t = html.escape(str(rrw.get("Ticker", "—")))
+                    disp_w = html.escape(str(rrw.get("WeeklyStatus", "WAIT")))
+                    setup_w = html.escape(str(rrw.get("WeeklySetup", "—")))
+                    score_w = fmt(rrw.get("WeeklyScore"), 1)
+                    rsi_w = fmt(rrw.get("WeeklyRSI"), 1)
+                    rr_w = fmt(rrw.get("WeeklyRR"), 2)
+                    pa_w = html.escape(str(rrw.get("WeeklyPriceActionBias", "—")))
+                    cols_w[j].markdown(
+                        f"""<div style="background:#24433F;border:1px solid #5B8B7E;border-radius:10px;padding:11px;min-height:142px;">
+                        <div style="font-size:19px;font-weight:900;color:#FFFFFF;">{t}</div>
+                        <div style="font-size:11px;color:#D1F1E6;font-weight:800;margin:4px 0;">{disp_w}</div>
+                        <div style="font-size:12px;color:#FFFFFF;">Weekly Score <b>{score_w}</b></div>
+                        <div style="font-size:11px;color:#D8EDE6;">Setup: {setup_w} · RSI {rsi_w} · R/R {rr_w}</div>
+                        <div style="font-size:10px;color:#C3DED5;margin-top:6px;">Price action: {pa_w}</div></div>""",
+                        unsafe_allow_html=True
+                    )
+
+    st.caption("Satu saham dapat muncul pada Daily dan Weekly sekaligus jika memenuhi kedua mesin. Top 20 Quant Score tetap merupakan ranking lintas saham, bukan rekomendasi entry. Harga dan indikator mengikuti snapshot aktif; data live/intraday hanya digunakan bila feed live tersedia.")
+
     st.markdown("### Audit alasan dan faktor per saham")
     picklist=qdf["Ticker"].astype(str).tolist()
     selected=st.selectbox("Pilih saham untuk audit",picklist,key="quant_audit_ticker")
@@ -3177,8 +3258,9 @@ if mode == "🧭 Sector Rotation Intelligence":
         import plotly.express as px
         plot_df=rotation_df.dropna(subset=["Relative Strength 20D vs IHSG","Breadth Above MA20 %"]).copy()
         if not plot_df.empty:
-            color_map={"Leading":"#19c995","Improving":"#43a5e8","Weakening":"#f0b84b","Lagging":"#ef6675","Mixed":"#9aaec0","Insufficient Data":"#718096"}
+            color_map={"Leading":"#00C853","Improving":"#00A86B","Weakening":"#FFD000","Lagging":"#E60026","Mixed":"#64748B","Insufficient Data":"#94A3B8"}
             fig_sr=px.scatter(plot_df,x="Relative Strength 20D vs IHSG",y="Breadth Above MA20 %",size="Stocks",color="Classification",color_discrete_map=color_map,hover_name="Sector",hover_data={"Stocks":True,"Return 20D %":':.2f',"Return 60D %":':.2f',"Rotation Score":':.1f'},size_max=42)
+            fig_sr.update_traces(marker=dict(line=dict(color="#FFFFFF",width=1.4),opacity=0.94))
             # High-contrast TradingView-inspired styling for dark dashboard.
             fig_sr.add_vline(x=0,line_dash="dash",line_color="#EAF4FF",line_width=2,opacity=.9)
             fig_sr.add_hline(y=50,line_dash="dash",line_color="#EAF4FF",line_width=2,opacity=.9)
@@ -3215,7 +3297,7 @@ if mode == "🧭 Sector Rotation Intelligence":
     except Exception as e:
         st.warning(f"Visual peta sektor belum tersedia: {str(e)[:120]}")
     st.markdown("### Sector leadership board")
-    stage_colors={"Leading":"#104b3d","Improving":"#123b59","Weakening":"#4b3b1c","Lagging":"#512832","Mixed":"#293b4c","Insufficient Data":"#293b4c"}
+    stage_colors={"Leading":"#075E2B","Improving":"#087A4B","Weakening":"#8A6500","Lagging":"#8F0018","Mixed":"#334155","Insufficient Data":"#475569"}
     card_cols=st.columns(3)
     for i,(_,rr) in enumerate(rotation_df.iterrows()):
         with card_cols[i%3]:
