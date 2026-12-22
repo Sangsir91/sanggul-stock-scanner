@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.44.0 PRO · DAILY RANK TRANSPARENCY"
+APP_VERSION = "V11.49.0 PRO · UNIFIED BROKERAGE TERMINAL"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -21,7 +21,7 @@ CURRENT_SCAN_DIR = os.path.join(BASE_DIR, "current_scan")
 os.makedirs(CURRENT_SCAN_DIR, exist_ok=True)
 os.makedirs(SNAP_DIR, exist_ok=True)
 
-st.set_page_config(page_title=f"ANAK HASIAN Stock Scanner {APP_VERSION}", page_icon="📈", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title=f"ANAK HASIAN Stock Scanner {APP_VERSION}", page_icon="📈", layout="wide", initial_sidebar_state="expanded")
 
 # =========================================================
 # PROFESSIONAL UI — inspired by modern brokerage terminals
@@ -305,6 +305,38 @@ div[class*="st-key-home-stock-"] .minimal-next {color:#FFFFFF;}
 div[class*="st-key-home-stock-"] .simple-sub,
 div[class*="st-key-home-stock-"] .minimal-detail {color:#E0EAF2;}
 
+</style>
+<style>
+/* V11.49 — unified brokerage treatment for every secondary menu; presentation only */
+:root { --ah-row:#0b2238; --ah-row-alt:#0d2942; --ah-border:#28516f; --ah-muted:#a9bfd3; }
+/* Sidebar navigation */
+section[data-testid="stSidebar"] [data-testid="stRadio"] > label {color:#dcecff!important;font-weight:800!important;letter-spacing:.25px}
+section[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] {gap:5px!important}
+section[data-testid="stSidebar"] [data-testid="stRadio"] label[data-baseweb="radio"] {background:linear-gradient(100deg,#0a2137,#0c2a45)!important;border:1px solid #1c405d!important;border-radius:9px!important;padding:7px 9px!important;margin:0!important;transition:all .15s ease}
+section[data-testid="stSidebar"] [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) {background:linear-gradient(100deg,#0b4770,#104b78)!important;border-color:#39a9ef!important;box-shadow:inset 3px 0 #4bc2ff!important}
+/* Click-to-open sections */
+details[data-testid="stExpander"] {background:linear-gradient(145deg,#0a2035,#081a2b)!important;border:1px solid #28516f!important;border-radius:12px!important;overflow:hidden!important;margin:7px 0 10px!important;box-shadow:0 6px 18px rgba(0,0,0,.13)!important}
+details[data-testid="stExpander"] summary {background:linear-gradient(100deg,#0d2b46,#0a2035)!important;color:#edf7ff!important;font-weight:750!important;padding:10px 13px!important}
+details[data-testid="stExpander"] summary:hover {background:linear-gradient(100deg,#10416a,#0d2b46)!important}
+details[data-testid="stExpander"] summary p, details[data-testid="stExpander"] summary span {color:#eaf5ff!important}
+details[data-testid="stExpander"] > div {border-top:1px solid #1d405c!important;padding:10px 12px!important}
+/* Data tables — dark brokerage terminal */
+div[data-testid="stDataFrame"],div[data-testid="stDataEditor"] {background:#081a2c!important;border:1px solid #28516f!important;border-radius:11px!important;overflow:hidden!important;box-shadow:0 7px 18px rgba(0,0,0,.14)!important}
+div[data-testid="stDataFrame"] [role="columnheader"],div[data-testid="stDataEditor"] [role="columnheader"] {background:#12324c!important;color:#d9edff!important;font-weight:800!important}
+div[data-testid="stDataFrame"] [role="gridcell"],div[data-testid="stDataEditor"] [role="gridcell"] {color:#e8f3fc!important}
+/* Metrics and panels */
+div[data-testid="stMetric"] {background:linear-gradient(145deg,#0d2942,#091d31)!important;border:1px solid #28516f!important;border-radius:11px!important;padding:10px 12px!important;box-shadow:0 5px 15px rgba(0,0,0,.12)!important}
+div[data-testid="stMetricLabel"] p {color:#9fb9ce!important;font-size:10px!important;text-transform:uppercase!important;letter-spacing:.55px!important}
+div[data-testid="stMetricValue"] {color:#f3f8ff!important;font-weight:850!important}
+/* Tabs as compact terminal navigation */
+div[data-testid="stTabs"] [role="tablist"] {gap:6px!important;border-bottom:1px solid #244760!important}
+div[data-testid="stTabs"] button[role="tab"] {background:#0b2238!important;border:1px solid #214763!important;border-radius:9px 9px 0 0!important;color:#a9c1d5!important;padding:7px 12px!important}
+div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {background:#10436a!important;border-color:#319bdb!important;color:#fff!important;font-weight:800!important}
+/* Plotly/chart frames and section rhythm */
+div[data-testid="stPlotlyChart"] {background:linear-gradient(145deg,#091d30,#071727)!important;border:1px solid #244a66!important;border-radius:12px!important;padding:5px!important}
+[data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3,[data-testid="stMarkdownContainer"] h4 {color:#eff7ff!important;letter-spacing:.15px!important}
+[data-testid="stAlert"] {border-radius:10px!important}
+@media(max-width:800px){details[data-testid="stExpander"] summary{padding:9px!important} div[data-testid="stMetric"]{padding:8px!important}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -2324,6 +2356,82 @@ def _fundamental_line(r):
         if pd.notna(v): vals.append(f"{label} {fmt(v,1)}{suffix}")
     return " · ".join(vals) if vals else "Fundamental: belum tersedia"
 
+
+def _brokerage_watch_row(r, rank=1, horizon="DAILY"):
+    """Compact brokerage-style row. Presentation only; source metrics and ranking stay unchanged."""
+    import html as _html
+    ticker=str(r.get("Ticker","—")).upper()
+    price=r.get("CurrentPrice",r.get("Close",np.nan))
+    ret=r.get("Return20D",np.nan)
+    if horizon=="WEEKLY":
+        ret=r.get("WeeklyReturn20D",r.get("Return20D",np.nan))
+    score=r.get("DailyScore",r.get("OpportunityScore",r.get("WeeklyScore",r.get("SwingScore",np.nan))))
+    pa=r.get("PAAdjustment",np.nan)
+    status=str(r.get("DailyDisposition",r.get("WeeklyStatus",r.get("Status","WATCH"))))
+    setup=str(r.get("Setup",r.get("WeeklySetup","—")))
+    price_txt=fmt(price)
+    ret_txt=fmt(ret,2)+"%" if pd.notna(pd.to_numeric(pd.Series([ret]),errors="coerce").iloc[0]) else "—"
+    score_txt=fmt(score,1) if pd.notna(pd.to_numeric(pd.Series([score]),errors="coerce").iloc[0]) else "—"
+    pa_txt=fmt(pa,1) if pd.notna(pd.to_numeric(pd.Series([pa]),errors="coerce").iloc[0]) else "—"
+    positive=pd.notna(pd.to_numeric(pd.Series([ret]),errors="coerce").iloc[0]) and float(ret)>=0
+    tone="#17b890" if positive else "#ef5968"
+    safe=lambda x:_html.escape(str(x))
+    return f"""
+    <div class="ah-broker-row">
+      <div class="ah-broker-tile">{safe(ticker[:4])}</div>
+      <div class="ah-broker-main">
+        <div class="ah-broker-top"><span class="ah-broker-ticker">{safe(ticker)}</span><span class="ah-broker-rank">RANK #{rank}</span></div>
+        <div class="ah-broker-sub">{safe(setup)} · {safe(status)}</div>
+        <div class="ah-broker-metrics">
+          <span>PRICE <b>{safe(price_txt)}</b></span>
+          <span>RETURN 20D <b style="color:{tone}">{safe(ret_txt)}</b></span>
+          <span>TECH SCORE <b>{safe(score_txt)}</b></span>
+          <span>PA ADJ. <b>{safe(pa_txt)}</b></span>
+        </div>
+      </div>
+    </div>"""
+
+def render_brokerage_watchlist(df, horizon="DAILY", limit=10, key_prefix="watch"):
+    """Brokerage-style compact rows with per-stock Audit Setup and expandable indicator chart."""
+    if df is None or df.empty:
+        st.info("Belum ada kandidat yang memenuhi data minimum.")
+        return
+    st.markdown("""
+    <style>
+    .ah-broker-list{display:flex;flex-direction:column;gap:8px;margin:8px 0 14px}
+    .ah-broker-row{display:flex;align-items:center;gap:12px;padding:10px 13px;border:1px solid #29465b;border-radius:11px;background:linear-gradient(100deg,#0e2638,#15384a 58%,#102638);min-height:78px}
+    .ah-broker-tile{width:42px;height:42px;flex:0 0 42px;border-radius:8px;background:linear-gradient(145deg,#087fc2,#07507d);border:1px solid #3a91bd;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:950;font-size:12px}
+    .ah-broker-main{min-width:0;flex:1}.ah-broker-top{display:flex;align-items:center;gap:10px}
+    .ah-broker-ticker{font-size:16px;font-weight:950;color:#f5f9ff;letter-spacing:.3px}
+    .ah-broker-rank{font-size:9px;color:#a8c7da;font-weight:850;letter-spacing:.5px}
+    .ah-broker-sub{font-size:10px;color:#c0d2df;margin:2px 0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ah-broker-metrics{display:flex;gap:16px;flex-wrap:wrap}.ah-broker-metrics span{font-size:8px;color:#9eb8c9;letter-spacing:.4px}
+    .ah-broker-metrics b{font-size:11px;color:#f7fbff;margin-left:4px}
+    .ah-broker-actions{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 3px 54px}
+    .ah-broker-actions span{font-size:9px;color:#8fcdf2;font-weight:800;letter-spacing:.3px}
+    @media(max-width:650px){.ah-broker-row{gap:8px;padding:9px}.ah-broker-metrics{gap:6px 12px}.ah-broker-actions{margin-left:0}}
+    </style>""", unsafe_allow_html=True)
+    studies=["MASimple@tv-basicstudies","BB@tv-basicstudies","Volume@tv-basicstudies","MACD@tv-basicstudies","RSI@tv-basicstudies"]
+    for i,(_,row) in enumerate(df.head(limit).iterrows(),1):
+        r=row.to_dict()
+        ticker=str(r.get("Ticker","—")).upper()
+        interval="D" if horizon=="DAILY" else "W"
+        with st.container(border=True):
+            st.markdown(_brokerage_watch_row(r,i,horizon),unsafe_allow_html=True)
+            audit_col,chart_col=st.columns([1,1],gap="small")
+            with audit_col:
+                with st.expander(f"🔎 Audit Setup · {ticker}",expanded=False):
+                    audit_html=_simple_card(r,i,include_tv_link=False)
+                    audit_html=audit_html.replace("<div class='simple-stock-card minimal-card'>","",1)
+                    if audit_html.endswith("</div>"):
+                        audit_html=audit_html[:-6]
+                    st.markdown(audit_html,unsafe_allow_html=True)
+            with chart_col:
+                with st.expander(f"📈 Chart & Indikator · {ticker}",expanded=False):
+                    st.caption(f"{ticker} · {('Daily' if horizon=='DAILY' else 'Weekly')} · Candlestick + Bollinger Bands (20,2) + Volume + MACD (12,26,9) + RSI (14).")
+                    tradingview_chart(ticker,interval=interval,height=620,theme="dark",studies=studies)
+
+
 def _simple_card(r, rank=1, morning=None, include_tv_link=True):
     """Minimal brokerage-style card: status, price, plan, and one next action.
 
@@ -2915,12 +3023,104 @@ def paper_quant_metrics(ledger):
     return {"trades":len(pnls),"wins":len(wins),"losses":len(losses),"win_rate":(len(wins)/len(pnls)*100 if pnls else None),"gross_profit":gross_profit,"gross_loss":gross_loss,"profit_factor":pf,"expectancy":expectancy,"avg_win":avg_win,"avg_loss":avg_loss,"payoff":payoff,"max_drawdown":maxdd,"curve":curve,"monthly":monthly,"best":max(pnls) if pnls else None,"worst":min(pnls) if pnls else None,"max_win_streak":max_win_streak,"max_loss_streak":max_loss_streak}
 
 # =========================================================
+# V11.45.0 — INSTITUTIONAL TERMINAL VISUAL LAYER (UI ONLY)
+# No data, ranking, scoring, signal, or persistence logic is changed here.
+# =========================================================
+st.markdown("""
+<style>
+:root{--ah-bg:#07111f;--ah-surface:#0b1b2c;--ah-surface2:#10263b;--ah-line:#25435d;--ah-text:#edf5ff;--ah-muted:#9cb0c5;--ah-blue:#36a5ff;--ah-green:#12c98b;--ah-red:#ed5264;--ah-gold:#e6b84f}
+html,body,[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:#07111f!important;color:var(--ah-text)!important}
+[data-testid="stHeader"]{background:rgba(7,17,31,.94)!important;border-bottom:1px solid #1c344b}
+.block-container{max-width:1760px!important;padding:1rem 1.35rem 2.4rem!important}
+[data-testid="stSidebar"]{background:linear-gradient(180deg,#091a2b 0%,#071321 100%)!important;border-right:1px solid #24425b!important;min-width:285px!important}
+[data-testid="stSidebar"]>div:first-child{background:transparent!important}
+[data-testid="stSidebar"] .block-container{padding:1.05rem .9rem 1.5rem!important}
+[data-testid="stSidebar"] [data-testid="stRadio"]>label{font-size:10px!important;text-transform:uppercase;letter-spacing:1.2px;color:#80bde9!important;font-weight:900!important}
+[data-testid="stSidebar"] [role="radiogroup"]{gap:4px!important}
+[data-testid="stSidebar"] [role="radiogroup"] label{padding:9px 10px!important;border:1px solid transparent;border-radius:9px!important;background:rgba(13,35,55,.52)!important;transition:all .15s ease}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover{background:#14314b!important;border-color:#2a6389!important}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:linear-gradient(90deg,#0c4772,#123653)!important;border-color:#2d8dc6!important;box-shadow:inset 3px 0 #43b4ff}
+[data-testid="stSidebar"] [role="radiogroup"] label p{font-size:12px!important;font-weight:700!important;color:#e5f1fc!important}
+[data-testid="stSidebar"] hr{border-color:#1c3a53!important}
+[data-testid="stSidebar"] .control-card{background:linear-gradient(135deg,#102d47,#0b1e31)!important;border:1px solid #2a5a7b!important;border-radius:13px!important;padding:14px!important}
+.hero,.ah-home,.top3-wrap,.op10-wrap,.global-wrap,.watch-wrap{box-shadow:0 12px 28px rgba(0,0,0,.22)!important}
+.dashboard-panel,.metric-card,.card,.dark-card,.simple-stock-card,.decision-card,.pick-card,.op10-card{background:linear-gradient(145deg,#10283d,#0b1c2d)!important;border:1px solid #294b66!important;border-radius:13px!important}
+.section-title,.simple-section-title{font-weight:850!important;letter-spacing:.1px}
+[data-testid="stMetric"]{background:linear-gradient(145deg,#10283d,#0b1c2d)!important;border:1px solid #294b66!important;border-radius:11px!important;padding:11px 13px!important}
+[data-testid="stMetricLabel"]{color:#9db5ca!important}
+[data-testid="stMetricValue"]{color:#f2f7ff!important}
+div[data-testid="stDataFrame"],div[data-testid="stTable"]{border:1px solid #2a4a64!important;border-radius:11px!important;overflow:hidden!important}
+[data-testid="stExpander"]{background:#0c1d2e!important;border:1px solid #294963!important;border-radius:11px!important}
+[data-testid="stExpander"] summary{font-weight:750!important;color:#eaf4ff!important}
+.stButton>button,.stLinkButton>a,button[kind="primary"]{border-radius:9px!important;font-weight:750!important;min-height:39px!important}
+.stButton>button{background:linear-gradient(135deg,#123b5c,#0d2a44)!important;border:1px solid #32698d!important}
+.stButton>button:hover{background:linear-gradient(135deg,#15517b,#103653)!important;border-color:#53baff!important}
+button[kind="primary"]{background:linear-gradient(135deg,#0878c8,#07559b)!important;border:1px solid #3da9ed!important}
+[data-testid="stSelectbox"] div[data-baseweb="select"]>div,[data-testid="stMultiSelect"] div[data-baseweb="select"]>div,[data-testid="stNumberInput"]>div{background:#10283d!important;border:1px solid #315673!important;border-radius:9px!important}
+[data-testid="stCaptionContainer"]{color:#9cb0c5!important}
+.ah45-hero{position:relative;height:clamp(205px,23vw,315px);min-height:205px;overflow:hidden;border:1px solid #315a78;border-radius:16px;margin:5px 0 16px;background:#08192b center 48%/cover no-repeat;box-shadow:0 18px 42px rgba(0,0,0,.28)}
+.ah45-hero:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,12,23,.78) 0%,rgba(3,12,23,.28) 52%,rgba(3,12,23,.08) 100%),linear-gradient(0deg,rgba(3,12,23,.82),transparent 55%)}
+.ah45-copy{position:absolute;z-index:1;left:25px;bottom:22px;max-width:780px}
+.ah45-kicker{font-size:10px;letter-spacing:2px;font-weight:900;color:#8ed4ff}
+.ah45-title{font-size:clamp(23px,2.5vw,36px);line-height:1.08;font-weight:950;color:#fff;margin:5px 0;text-shadow:0 3px 15px #000}
+.ah45-sub{font-size:12px;color:#e0efff;font-weight:650}
+.ah45-chip{display:inline-block;margin-top:10px;padding:5px 9px;border-radius:6px;background:rgba(8,36,58,.78);border:1px solid rgba(117,195,241,.5);color:#d7efff;font-size:9px;font-weight:850;letter-spacing:.6px}
+@media(max-width:900px){.block-container{padding:.7rem .7rem 1.5rem!important}[data-testid="stSidebar"]{min-width:260px!important}.ah45-hero{height:210px}.ah45-copy{left:15px;right:15px;bottom:14px}.ah45-title{font-size:23px}}
+
+/* V11.46 SIGNATURE TERMINAL — full application visual system */
+:root{--ah-gold:#e8b95b;--ah-cyan:#55d6f5;--ah-panel:#0b2034;--ah-line:#244c68}
+.block-container{max-width:1740px!important;padding-left:1.35rem!important;padding-right:1.35rem!important}
+.ah45-hero{height:clamp(245px,27vw,365px);border-radius:20px;border:1px solid #39718f;box-shadow:0 22px 55px rgba(0,0,0,.38),inset 0 0 0 1px rgba(255,255,255,.04);background-position:center 43%}
+.ah45-hero:after{background:linear-gradient(90deg,rgba(2,10,20,.88) 0%,rgba(3,15,28,.53) 46%,rgba(3,15,28,.10) 100%),linear-gradient(0deg,rgba(2,10,20,.88),transparent 65%)}
+.ah45-copy{left:34px;bottom:28px;max-width:850px}
+.ah45-kicker{color:#f0c66d;letter-spacing:2.4px;font-size:10px}
+.ah45-title{font-size:clamp(29px,3.2vw,46px);letter-spacing:-1.2px;text-shadow:0 4px 20px rgba(0,0,0,.8)}
+.ah45-sub{font-size:13px;color:#d8eafa;letter-spacing:.2px}
+.ah45-chip{border-radius:999px;background:rgba(6,29,48,.86);border-color:#c69b4f;color:#ffe3a0;padding:7px 13px}
+section[data-testid="stSidebar"]{background:linear-gradient(180deg,#06182a 0%,#071426 55%,#091d31 100%)!important;border-right:1px solid #28516b!important;box-shadow:12px 0 34px rgba(0,0,0,.18)}
+section[data-testid="stSidebar"] .block-container{padding:1.05rem .8rem 1.5rem!important}
+section[data-testid="stSidebar"] .control-card{background:linear-gradient(135deg,#102f49,#0a1b2d 72%);border:1px solid #3a718b;border-radius:16px;padding:15px 14px;box-shadow:0 12px 26px rgba(0,0,0,.24);position:relative;overflow:hidden}
+section[data-testid="stSidebar"] .control-card:after{content:"";position:absolute;width:100px;height:100px;right:-38px;top:-42px;border:1px solid rgba(91,211,240,.28);border-radius:50%;box-shadow:0 0 0 12px rgba(91,211,240,.04),0 0 0 25px rgba(91,211,240,.025)}
+section[data-testid="stSidebar"] h4{font-size:12px!important;letter-spacing:1.2px;text-transform:uppercase;color:#e8bd68!important;margin:16px 0 8px!important}
+section[data-testid="stSidebar"] [data-testid="stRadio"]>label{display:none}
+section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"]{gap:5px}
+section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label{background:linear-gradient(110deg,rgba(15,43,65,.88),rgba(8,28,46,.92));border:1px solid #1d4059;border-radius:10px;padding:8px 10px;margin:0;transition:all .16s ease;min-height:38px}
+section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:hover{border-color:#4ab9df;background:linear-gradient(110deg,#123b59,#0b2942);transform:translateX(2px)}
+section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked){background:linear-gradient(110deg,#14527a,#0d3554)!important;border:1px solid #55c8ed!important;box-shadow:inset 3px 0 #e8b95b,0 5px 16px rgba(0,0,0,.2)}
+section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label p{font-size:12px!important;font-weight:720!important;color:#e7f4ff!important}
+section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p{color:#fff!important}
+section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label>div:first-child{transform:scale(.82)}
+section[data-testid="stSidebar"] .stButton>button{background:linear-gradient(100deg,#087fc1,#145c9c)!important;border:1px solid #4ab8e4!important;border-radius:10px!important;letter-spacing:.3px;font-weight:850!important}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"],section[data-testid="stSidebar"] [data-testid="stNumberInput"]{background:rgba(10,31,49,.7);border:1px solid #193b55;border-radius:11px;padding:7px 8px;margin:7px 0}
+.card,.dark-card,.metric-card,.dashboard-panel,.pick-card,.op10-card,.global-wrap,.top3-wrap,.mobile-brief,.decision-card{border-radius:16px!important;border-color:#2b536e!important;box-shadow:0 12px 28px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.035)!important}
+.card,.dark-card{background:linear-gradient(145deg,#102b43,#091b2e)!important}
+.metric-card{background:linear-gradient(145deg,#12334b,#0b2034)!important;border-top:2px solid #3d9dc2!important}
+.dashboard-panel{background:linear-gradient(145deg,#102c44,#091b2d)!important}
+.pick-card,.op10-card,.decision-card{position:relative;overflow:hidden;background:linear-gradient(145deg,#12344b,#0a1e31)!important}
+.pick-card:before,.op10-card:before,.decision-card:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,#e8b95b,#38b9df);opacity:.9}
+.pick-card:hover,.op10-card:hover,.decision-card:hover{border-color:#5abce0!important;box-shadow:0 16px 34px rgba(0,0,0,.28),0 0 0 1px rgba(72,190,225,.10)!important}
+.metric-label,.panel-kicker,.global-name{color:#9fc2d9!important;letter-spacing:.8px}
+.metric-value,.big-number{font-variant-numeric:tabular-nums;letter-spacing:-.4px}
+.section-title{font-size:21px!important;letter-spacing:-.35px;padding:4px 0 8px;border-bottom:1px solid rgba(70,130,160,.25);margin-top:22px!important}
+[data-testid="stExpander"]{background:linear-gradient(145deg,rgba(12,35,55,.95),rgba(7,23,39,.95))!important;border:1px solid #2b526c!important;border-radius:13px!important;overflow:hidden}
+[data-testid="stExpander"] summary{padding:10px 13px!important;font-weight:750!important}
+div[data-testid="stDataFrame"],div[data-testid="stTable"]{border:1px solid #31546c!important;border-radius:13px!important;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.stTabs [data-baseweb="tab-list"]{gap:7px;background:#081b2e;padding:6px;border:1px solid #1e4059;border-radius:12px}
+.stTabs [data-baseweb="tab"]{background:#102b43;border:1px solid #234b66;border-radius:8px;padding:7px 13px}
+.stTabs [aria-selected="true"]{background:linear-gradient(110deg,#145b83,#0c3858)!important;border-color:#53c6e8!important}
+.stButton>button,.stLinkButton>a{border-radius:10px!important;min-height:39px;font-weight:750!important}
+hr{border-color:#24465d!important}
+@media(max-width:900px){.block-container{padding-left:.65rem!important;padding-right:.65rem!important}.ah45-hero{height:225px}.ah45-copy{left:16px;right:14px;bottom:16px}.ah45-title{font-size:24px}.section-title{font-size:17px!important}}
+</style>
+""",unsafe_allow_html=True)
+
+# =========================================================
 # HEADER + SIDEBAR
 # =========================================================
 # Main application masthead is replaced by the always-visible panorama hero below.
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.44.0 PRO · DAILY RANK TRANSPARENCY · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.46.0 PRO · SIGNATURE TERMINAL · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
@@ -2939,25 +3139,12 @@ with st.sidebar:
     mode=st.radio("Pilih menu",menu_modes,index=0,key="main_view_mode",label_visibility="collapsed")
     st.caption("Tampilan ringkas. Daftar Top 3/10/50/150 digabungkan dalam Ringkasan & Kandidat.")
 
-# Always-visible dashboard panorama: displayed before and after every scan.
+# Always-visible cinematic masthead. Image is decorative; no analytical data is embedded in it.
 hero_asset=os.path.join(BASE_DIR,"assets","anak_hasian_dashboard_hero.png")
-if not os.path.exists(hero_asset):
-    # GitHub upload may place the image in the repository root.
-    hero_asset=os.path.join(BASE_DIR,"anak_hasian_dashboard_hero.png")
 if os.path.exists(hero_asset):
     with open(hero_asset,"rb") as _hero_f:
         _hero_b64=base64.b64encode(_hero_f.read()).decode("ascii")
-    st.markdown(f"""
-    <div style="position:relative;width:100%;height:clamp(270px,34vw,430px);min-height:270px;border:1px solid #315875;border-radius:16px;overflow:hidden;background:#061a2b;
-      background-image:linear-gradient(0deg,rgba(2,12,22,.94) 0%,rgba(2,12,22,.58) 18%,rgba(2,12,22,0) 52%),url('data:image/png;base64,{_hero_b64}');
-      background-size:cover;background-position:center 52%;background-repeat:no-repeat;box-shadow:0 14px 34px rgba(0,0,0,.25);margin:4px 0 14px;">
-      <div style="position:absolute;left:0;right:0;bottom:0;padding:22px 26px 20px;">
-        <div style="font-size:10px;letter-spacing:1.7px;font-weight:900;color:#d7efff;text-shadow:0 1px 4px #000">ANAK HASIAN · PROFESSIONAL TRADING TERMINAL</div>
-        <div style="font-size:clamp(21px,2.4vw,31px);line-height:1.12;font-weight:950;color:#fff;text-shadow:0 2px 9px #000;margin-top:4px">Market Overview & Trading Intelligence</div>
-        <div style="font-size:11px;color:#e2f2ff;text-shadow:0 1px 5px #000;font-weight:650;margin-top:5px">Analisis IHSG · Market Breadth · Daily Trading · Swing Mingguan</div>
-      </div>
-    </div>
-    """,unsafe_allow_html=True)
+    st.markdown(f'''<div class="ah45-hero" style="background-image:url(data:image/png;base64,{_hero_b64})"><div class="ah45-copy"><div class="ah45-kicker">ANAK HASIAN · INSTITUTIONAL MARKET INTELLIGENCE</div><div class="ah45-title">Professional Equity Screening Terminal</div><div class="ah45-sub">Market overview · Quantitative ranking · Price action · Risk & execution discipline</div><span class="ah45-chip">IDX UNIVERSE · EOD-BASED ANALYTICS · DECISION SUPPORT</span></div></div>''',unsafe_allow_html=True)
 
 # Load current/EOD state before market metrics so IHSG can be date-synchronized to the scan.
 snap=read_snapshot(latest_snapshot())
@@ -4519,15 +4706,7 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
         if daily_constructive_home.empty:
             st.caption("Belum ada kandidat konstruktif/netral.")
         else:
-            daily_rows_render_home=list(daily_constructive_home.head(10).iterrows())
-            for chart_idx_home in range(0,len(daily_rows_render_home),2):
-                card_cols_home=st.columns(2,gap="small")
-                for offset_home,(card_col_home,(row_idx_home,card_row_home)) in enumerate(zip(card_cols_home,daily_rows_render_home[chart_idx_home:chart_idx_home+2])):
-                    card_dict_home=card_row_home.to_dict()
-                    card_dict_home["Status"]=card_row_home.get("DailyDisposition",card_row_home.get("Status","WATCH"))
-                    sym_home=str(card_row_home.get("Ticker","")).upper()
-                    with card_col_home:
-                        render_integrated_stock_card_home(card_dict_home,chart_idx_home+offset_home+1,sym_home,"D","Daily")
+            render_brokerage_watchlist(daily_constructive_home, "DAILY", 10, "home-daily")
 
         if not daily_bear_home.empty:
             with st.expander(f"Bearish / Invalidation · {len(daily_bear_home)} saham"):
@@ -4541,15 +4720,12 @@ if mode in ["🏠 Ringkasan & Kandidat", "🏠 Satu Tampilan"]:
         if swing_main_home.empty:
             st.caption("Belum ada kandidat swing dari snapshot yang tersedia.")
         else:
-            weekly_rows_render_home=list(swing_main_home.head(10).iterrows())
-            for chart_idx_home in range(0,len(weekly_rows_render_home),2):
-                card_cols_home=st.columns(2,gap="small")
-                for offset_home,(card_col_home,(row_idx_home,card_row_home)) in enumerate(zip(card_cols_home,weekly_rows_render_home[chart_idx_home:chart_idx_home+2])):
-                    card_dict_home=card_row_home.to_dict()
-                    card_dict_home.update({"CurrentPrice":card_row_home.get("Close",np.nan),"Setup":card_row_home.get("WeeklySetup","—"),"Status":card_row_home.get("WeeklyStatus","WAIT"),"RSI":card_row_home.get("WeeklyRSI",np.nan),"MA20":card_row_home.get("WeeklyMA20",np.nan),"MA50":card_row_home.get("WeeklyMA50",np.nan),"MA200":card_row_home.get("WeeklyMA200",np.nan),"Entry":card_row_home.get("WeeklyEntry",np.nan),"SL":card_row_home.get("WeeklySL",np.nan),"TP1":card_row_home.get("WeeklyTP1",np.nan),"RR":card_row_home.get("WeeklyRR",np.nan),"WeeklyRankReason":card_row_home.get("WeeklyReason",card_row_home.get("WeeklyStatus","—"))})
-                    sym_home=str(card_row_home.get("Ticker","")).upper()
-                    with card_col_home:
-                        render_integrated_stock_card_home(card_dict_home,chart_idx_home+offset_home+1,sym_home,"W","Weekly")
+            weekly_home_display=swing_main_home.copy()
+            weekly_home_display["CurrentPrice"]=weekly_home_display.get("Close",np.nan)
+            weekly_home_display["Setup"]=weekly_home_display.get("WeeklySetup","—")
+            weekly_home_display["Status"]=weekly_home_display.get("WeeklyStatus","WAIT")
+            weekly_home_display["OpportunityScore"]=weekly_home_display.get("SwingScore",weekly_home_display.get("WeeklyScore",np.nan))
+            render_brokerage_watchlist(weekly_home_display, "WEEKLY", 10, "home-weekly")
 
     st.caption(f"Snapshot: {active.get('meta',{}).get('timestamp',active.get('meta',{}).get('recovered_at','—')) if isinstance(active,dict) else '—'} · Status, ranking, Entry/SL/TP dan audit berasal dari mesin kandidat yang sudah ada. Dashboard tidak mengirim order ke BIONS.")
 
@@ -4571,18 +4747,12 @@ elif mode=="⚡ Trading Harian":
         if constructive.empty:
             st.info("Belum ada kandidat konstruktif/WAIT yang layak ditampilkan. Jangan memaksakan enam saham; periksa daftar bearish dan blocked di bawah.")
         else:
-            daily_cards=[]
-            for i,(_,r) in enumerate(constructive.head(10).iterrows(),1):
-                cr=r.to_dict(); cr["Status"]=r.get("DailyDisposition",r.get("Status","WATCH")); daily_cards.append(_simple_card(cr,i))
-            st.markdown('<div class="simple-grid-cards">'+''.join(daily_cards)+'</div>',unsafe_allow_html=True)
+            render_brokerage_watchlist(constructive, "DAILY", 10, "daily-opportunity")
         st.markdown('<div class="simple-section-title">🛡️ 2. EXECUTION WATCHLIST · GATE PASSED</div><div class="simple-note">Daftar terpisah. Hanya tampil bila semua gate yang tersedia lulus, setup dan trigger tervalidasi, serta feed live dinyatakan valid. Lolos screening bukan jaminan order terisi atau profit.</div>',unsafe_allow_html=True)
         if execution.empty:
             st.info("Belum ada kandidat eksekusi yang lolos seluruh gate dan konfirmasi. Ini hasil yang valid; jangan memaksakan kartu.")
         else:
-            exec_cards=[]
-            for i,(_,r) in enumerate(execution.head(6).iterrows(),1):
-                cr=r.to_dict(); cr["Status"]="EXECUTION-ELIGIBLE · VERIFIKASI ORDER"; exec_cards.append(_simple_card(cr,i))
-            st.markdown('<div class="simple-grid-cards">'+''.join(exec_cards)+'</div>',unsafe_allow_html=True)
+            render_brokerage_watchlist(execution, "DAILY", 6, "daily-execution")
             show_table(execution.head(6),[c for c in ["Ticker","CurrentPrice","Setup","DailyDisposition","DailyScore","DailyDataGate","RiskGate","IntradayDataQuality","IntradayDataAgeMin","LiveActionStatus","LiveActionReason","Entry","SL","TP1","RR","PAWarnings"] if c in execution.columns],"Execution qualification audit")
         cols=["Ticker","CurrentPrice","Setup","Status","DailyDisposition","DailyScore","DailyDataGate","IntradayDataQuality","IntradayDataAgeMin","LiveActionStatus","LiveActionReason","RSI","MA20","MA50","VolumeRatio","Entry","SL","TP1","RR","CandlePattern","PriceActionBias","Structure","BreakoutQuality","PAWarnings","PAAdjustment","DailyReviewReason","AvoidReason"]
         show_table(constructive,[c for c in ["DailyRank","DailyRankTier"]+cols+["DailyRankReason","DailyExecutionEligible"] if c in constructive.columns],"📋 Opportunity ranking & gate audit")
@@ -4723,12 +4893,13 @@ elif mode in ["📅 Swing Mingguan", "📅 Swing Trading Mingguan"]:
     else:
         metric_strip([("Kandidat",str(len(w))), ("Setup positif",str(w.WeeklyStatus.astype(str).str.contains("POSITIVE WEEKLY SETUP").sum())), ("Breakout",str((w.WeeklySetup=="BREAKOUT").sum())), ("Avg R/R",fmt(pd.to_numeric(w.WeeklyRR,errors="coerce").mean(),2))])
         st.markdown('<div class="simple-section-title">📅 6 Saham Swing Trading Mingguan</div><div class="simple-note">Enam kandidat teratas berdasarkan hasil weekly; saham lain tetap tersedia pada daftar lengkap.</div>',unsafe_allow_html=True)
-        weekly_cards=[]
-        for i,(_,wr) in enumerate(w.head(6).iterrows(),1):
-            cr=wr.to_dict()
-            cr.update({"CurrentPrice":wr.get("Close",np.nan),"Setup":wr.get("WeeklySetup","—"),"Status":wr.get("WeeklyStatus","WAIT"),"RSI":wr.get("WeeklyRSI",np.nan),"MA20":wr.get("WeeklyMA20",np.nan),"MA50":wr.get("WeeklyMA50",np.nan),"MA200":wr.get("WeeklyMA200",np.nan),"Entry":wr.get("WeeklyEntry",np.nan),"SL":wr.get("WeeklySL",np.nan),"TP1":wr.get("WeeklyTP1",np.nan),"RR":wr.get("WeeklyRR",np.nan),"VolumeRatio":np.nan,"CandlePattern":wr.get("WeeklyCandlePattern","—"),"PriceActionBias":wr.get("WeeklyPriceActionBias","—"),"Structure":wr.get("WeeklyStructure","—"),"BreakoutQuality":wr.get("WeeklyBreakoutQuality","—"),"PAWarnings":wr.get("WeeklyPAWarnings","—")})
-            weekly_cards.append(_simple_card(cr,i))
-        st.markdown('<div class="simple-grid-cards">'+''.join(weekly_cards)+'</div>',unsafe_allow_html=True)
+        w_display=w.copy()
+        w_display["CurrentPrice"]=w_display.get("Close",np.nan)
+        w_display["Setup"]=w_display.get("WeeklySetup","—")
+        w_display["Status"]=w_display.get("WeeklyStatus","WAIT")
+        w_display["OpportunityScore"]=w_display.get("SwingScore",w_display.get("WeeklyScore",np.nan))
+        w_display["PAAdjustment"]=np.nan
+        render_brokerage_watchlist(w_display, "WEEKLY", 10, "weekly-watchlist")
         show_table(w,["Ticker","WeeklySetup","WeeklyStatus","WeeklyTechnicalStatus","SwingScore","WeeklyCandlePattern","WeeklyPriceActionBias","WeeklyStructure","WeeklyBreakoutQuality","WeeklyPAWarnings","WeeklyRSI","WeeklyMA20","WeeklyMA50","WeeklyMA200","WeeklyEntry","WeeklySL","WeeklyTP1","WeeklyTP2","WeeklyRR","DailySetup","DailyPriceActionBias","DailyCandlePattern","DailyRR","Close"],"📋 Daftar Lengkap Swing Trading Mingguan")
         st.caption("Weekly READY sengaja tidak diterbitkan dari OHLCV saja. Kandidat tetap WATCH/WAIT sampai data harga, trigger, spread, dan kondisi eksekusi terverifikasi. Grafik TradingView dibuka terpisah.")
         ticker=st.selectbox("Pilih saham untuk chart weekly",w.Ticker.tolist(),key="weekly_ticker")
