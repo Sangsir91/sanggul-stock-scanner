@@ -10,7 +10,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-APP_VERSION = "V11.42.1 PRO · HIGH-CONTRAST SECTOR ROTATION"
+APP_VERSION = "V11.44.0 PRO · DAILY RANK TRANSPARENCY"
 ENGINE_VERSION = "V11.11.0-PRO-UNIVERSE-GOVERNANCE"
 RISK_GATE_VERSION = "2.7"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -2920,7 +2920,7 @@ def paper_quant_metrics(ledger):
 # Main application masthead is replaced by the always-visible panorama hero below.
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.42.1 PRO · SECTOR ROTATION HIGH CONTRAST · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.44.0 PRO · DAILY RANK TRANSPARENCY · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
@@ -2935,7 +2935,7 @@ with st.sidebar:
     st.divider()
     st.markdown("#### 🧭 Menu Utama")
     # One unified view replaces duplicate Dashboard/Top 3/10/50/150 pages.
-    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧭 Matriks 4 Kuadran","🕒 Multi-Timeframe Quadrant","🏦 Blue Chip Trend","🔎 Saham Individu","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","🌐 Market Intelligence","🧭 Sector Rotation Intelligence","📐 Advanced Quant Ranking"]
+    menu_modes=["🏠 Ringkasan & Kandidat","⚡ Trading Harian","📅 Swing Mingguan","🧭 Matriks 4 Kuadran","🕒 Multi-Timeframe Quadrant","🏦 Blue Chip Trend","🔎 Saham Individu","🌅 Morning Confirmation","🌆 EOD Full Scan","📜 Riwayat EOD","🧠 Data Multi-Factor","🌐 Market Intelligence","🧭 Sector Rotation Intelligence","📐 Advanced Quant Ranking","📊 Signal & Data Quality"]
     mode=st.radio("Pilih menu",menu_modes,index=0,key="main_view_mode",label_visibility="collapsed")
     st.caption("Tampilan ringkas. Daftar Top 3/10/50/150 digabungkan dalam Ringkasan & Kandidat.")
 
@@ -3002,6 +3002,150 @@ if active is not None:
 
 
 
+
+# =========================================================
+# V11.43 SIGNAL & DATA QUALITY CENTER
+# =========================================================
+if mode == "📊 Signal & Data Quality":
+    header("📊 Signal & Data Quality Center",
+           "Pantau kesehatan snapshot dan evaluasi performa historis sinyal. Bukan sinyal BUY dan tidak mengubah Risk Gate.")
+
+    quality_universe = load_universe()
+    factor_quality = data_quality_table(quality_universe)
+    st.markdown("### 1. Data Quality Monitor")
+    active_full = active.get("full", pd.DataFrame()) if isinstance(active, dict) else pd.DataFrame()
+    active_meta = active.get("meta", {}) if isinstance(active, dict) else {}
+    if active_full is None:
+        active_full = pd.DataFrame()
+
+    expected_count = int(active_meta.get("universe", len(quality_universe)) or len(quality_universe))
+    ticker_count = int(active_full["Ticker"].astype(str).str.upper().nunique()) if not active_full.empty and "Ticker" in active_full.columns else 0
+    close_series = pd.to_numeric(active_full.get("Close", pd.Series(dtype=float)), errors="coerce")
+    valid_close = int(close_series.gt(0).sum())
+    duplicate_count = int(active_full["Ticker"].astype(str).str.upper().duplicated().sum()) if not active_full.empty and "Ticker" in active_full.columns else 0
+    missing_close = max(0, len(active_full) - valid_close)
+    if "DataDate" in active_full.columns:
+        date_series = pd.to_datetime(active_full["DataDate"], errors="coerce")
+        valid_dates = date_series.dropna()
+        latest_date = valid_dates.max().strftime("%Y-%m-%d") if not valid_dates.empty else "—"
+        age_days = _days_since(latest_date) if latest_date != "—" else 999
+        stale_count = int((date_series.isna() | (date_series < (pd.Timestamp(jakarta_now().date()) - pd.Timedelta(days=5)))).sum())
+    else:
+        latest_date, age_days, stale_count = "—", 999, len(active_full)
+
+    coverage_pct = (valid_close / expected_count * 100.0) if expected_count else 0.0
+    critical_missing = [c for c in ["Ticker", "Close", "DataDate", "MA20", "MA50", "MA200", "RSI", "MACD", "VolumeRatio"] if c not in active_full.columns]
+    if active_full.empty:
+        health_label, health_reason = "NO ACTIVE SNAPSHOT", "Jalankan Scan Saham untuk membentuk snapshot analisis."
+    elif critical_missing or coverage_pct < 90 or age_days > 5 or duplicate_count > 0:
+        health_label = "REVIEW"
+        health_reason = "Periksa kelengkapan kolom, coverage, umur data, atau ticker duplikat."
+    else:
+        health_label, health_reason = "CORE DATA CHECK PASSED", "Pemeriksaan dasar snapshot lolos; ini bukan sertifikasi kualitas provider."
+    d1, d2, d3, d4, d5 = st.columns(5)
+    d1.metric("Ticker unik", f"{ticker_count:,}", f"Target {expected_count:,}")
+    d2.metric("Close valid", f"{valid_close:,}", f"{coverage_pct:.1f}% coverage")
+    d3.metric("Tanggal data terbaru", latest_date)
+    d4.metric("Baris stale / tanpa tanggal", f"{stale_count:,}")
+    d5.metric("Ticker duplikat", f"{duplicate_count:,}")
+    if health_label == "CORE DATA CHECK PASSED":
+        st.success(f"{health_label} · {health_reason}")
+    elif health_label == "NO ACTIVE SNAPSHOT":
+        st.info(health_reason)
+    else:
+        st.warning(f"{health_label} · {health_reason}")
+    if critical_missing:
+        st.caption("Kolom penting yang tidak ditemukan: " + ", ".join(critical_missing))
+    st.caption(f"Snapshot source: {active_meta.get('data_source', 'Tidak tersedia')} · Scan type: {active_meta.get('scan_type', 'Tidak tersedia')} · Snapshot timestamp: {active_meta.get('timestamp', 'Tidak tersedia')}")
+    with st.expander("📋 Detail kualitas faktor eksternal dan teknikal · klik untuk membuka", expanded=False):
+        st.dataframe(factor_quality, use_container_width=True, hide_index=True)
+        st.caption("Coverage faktor eksternal dihitung dari file yang diimpor pengguna. Status teknikal LIVE/CALCULATED berarti dihitung saat scan, bukan feed bursa real-time.")
+    if not active_full.empty:
+        with st.expander("🔎 Pemeriksaan ringkas per ticker · klik untuk membuka", expanded=False):
+            inspect_cols = [c for c in ["Ticker", "Close", "DataDate", "DataStatus", "Status", "PriceActionGuard", "RSI", "VolumeRatio"] if c in active_full.columns]
+            inspection = active_full[inspect_cols].copy()
+            if "Close" in inspection.columns:
+                inspection["Close"] = pd.to_numeric(inspection["Close"], errors="coerce")
+            if "DataDate" in inspection.columns:
+                inspection["DataDate"] = pd.to_datetime(inspection["DataDate"], errors="coerce").dt.strftime("%Y-%m-%d")
+            st.dataframe(inspection, use_container_width=True, hide_index=True)
+            st.download_button("Unduh pemeriksaan data CSV", inspection.to_csv(index=False).encode("utf-8-sig"),
+                               file_name="anak_hasian_data_quality_v11_43_0.csv", mime="text/csv")
+
+    st.divider()
+    st.markdown("### 2. Historical Signal Performance")
+    st.caption("Rekonstruksi historis dari data EOD yang diunduh. Mengukur return forward kandidat dan perbandingan terhadap IHSG; hasil bersifat eksploratif karena cohort diambil dari universe aktif saat ini.")
+    if active_full.empty or "Ticker" not in active_full.columns:
+        st.info("Jalankan scan terlebih dahulu agar sistem memiliki daftar ticker untuk pengujian historis.")
+    else:
+        quant_for_test = build_advanced_quant_ranking(active_full)
+        ranked_tickers = quant_for_test[quant_for_test["QuantitativeScore"].notna()]["Ticker"].astype(str).tolist() if not quant_for_test.empty else []
+        h1, h2, h3, h4 = st.columns(4)
+        with h1:
+            perf_months = st.selectbox("Lookback", [3, 6, 9, 12], index=1, key="dq_perf_months")
+        with h2:
+            perf_step = st.selectbox("Jarak sinyal", [5, 10, 15, 20], index=1, key="dq_perf_step")
+        with h3:
+            perf_topn = st.selectbox("Kandidat / tanggal", [5, 10, 15, 20], index=1, key="dq_perf_topn")
+        with h4:
+            perf_cohort = st.selectbox("Ukuran cohort", [20, 30, 40, 60], index=2, key="dq_perf_cohort")
+        if st.button("▶ Jalankan evaluasi performa historis", type="primary", key="dq_run_performance"):
+            with st.spinner("Mengambil data EOD historis dan merekonstruksi sinyal. Proses dapat memerlukan waktu..."):
+                perf_summary, perf_details, perf_note = run_quant_signal_validation(
+                    ranked_tickers[:perf_cohort], perf_months, perf_step, perf_topn
+                )
+            st.session_state["dq_perf_summary"] = perf_summary
+            st.session_state["dq_perf_details"] = perf_details
+            st.session_state["dq_perf_note"] = perf_note
+
+        if "dq_perf_summary" in st.session_state:
+            perf_summary = st.session_state.get("dq_perf_summary", pd.DataFrame())
+            perf_details = st.session_state.get("dq_perf_details", pd.DataFrame())
+            st.caption(st.session_state.get("dq_perf_note", ""))
+            if perf_summary is not None and not perf_summary.empty:
+                perf_metrics = perf_summary.groupby("Horizon", sort=False).agg(
+                    SignalDates=("Signal Date", "nunique"),
+                    MeanReturn=("Avg Return %", "mean"),
+                    MedianReturn=("Median Return %", "median"),
+                    MeanExcess=("Excess Return %", "mean"),
+                    BeatIHSG=("Beat IHSG %", "mean")
+                ).reset_index()
+                if perf_details is not None and not perf_details.empty:
+                    detail_metrics = perf_details.groupby("Horizon")["Forward Return %"].agg(
+                        WinRate=lambda x: float((pd.to_numeric(x, errors="coerce") > 0).mean() * 100),
+                        AvgWin=lambda x: float(pd.to_numeric(x, errors="coerce")[pd.to_numeric(x, errors="coerce") > 0].mean()) if (pd.to_numeric(x, errors="coerce") > 0).any() else np.nan,
+                        AvgLoss=lambda x: float(pd.to_numeric(x, errors="coerce")[pd.to_numeric(x, errors="coerce") < 0].mean()) if (pd.to_numeric(x, errors="coerce") < 0).any() else np.nan
+                    ).reset_index()
+                    perf_metrics = perf_metrics.merge(detail_metrics, on="Horizon", how="left")
+                else:
+                    perf_metrics["WinRate"] = np.nan
+                    perf_metrics["AvgWin"] = np.nan
+                    perf_metrics["AvgLoss"] = np.nan
+                for horizon in ["5D", "10D", "20D"]:
+                    rowp = perf_metrics[perf_metrics["Horizon"].eq(horizon)]
+                    if not rowp.empty:
+                        st.markdown(f"**{horizon} forward performance**")
+                        c1, c2, c3, c4, c5 = st.columns(5)
+                        c1.metric("Rata-rata return", f"{rowp['MeanReturn'].iloc[0]:+.2f}%")
+                        c2.metric("Win rate", f"{rowp['WinRate'].iloc[0]:.1f}%" if pd.notna(rowp["WinRate"].iloc[0]) else "—")
+                        c3.metric("Excess vs IHSG", f"{rowp['MeanExcess'].iloc[0]:+.2f}%")
+                        c4.metric("Beat IHSG", f"{rowp['BeatIHSG'].iloc[0]:.1f}%")
+                        c5.metric("Tanggal sinyal", f"{int(rowp['SignalDates'].iloc[0])}")
+                with st.expander("📅 Rekap performa per tanggal sinyal · klik untuk membuka", expanded=False):
+                    st.dataframe(perf_summary, use_container_width=True, hide_index=True)
+                    st.download_button("Unduh rekap performa CSV", perf_summary.to_csv(index=False).encode("utf-8-sig"),
+                                       file_name="anak_hasian_signal_performance_summary_v11_43_0.csv", mime="text/csv")
+                if perf_details is not None and not perf_details.empty:
+                    with st.expander("📋 Detail kandidat dan forward return · klik untuk membuka", expanded=False):
+                        st.dataframe(perf_details, use_container_width=True, hide_index=True)
+                        st.download_button("Unduh detail forward return CSV", perf_details.to_csv(index=False).encode("utf-8-sig"),
+                                           file_name="anak_hasian_signal_performance_details_v11_43_0.csv", mime="text/csv")
+                st.info("Interpretasi: Win rate di sini adalah proporsi kandidat dengan forward return positif, bukan trade-level win rate setelah biaya. Mean excess membandingkan rata-rata return kandidat dengan return IHSG pada horizon yang sama. Hasil belum mengoreksi survivorship bias, biaya transaksi, slippage, atau eksekusi nyata.")
+            else:
+                st.warning(st.session_state.get("dq_perf_note", "Belum ada observasi valid."))
+    st.stop()
+
+
 # =========================================================
 # V11.39 ADVANCED QUANTITATIVE RANKING — additive technical cross-section
 # =========================================================
@@ -3058,12 +3202,12 @@ if mode == "📐 Advanced Quant Ranking":
                 st.caption("Rekap hasil historis dikelompokkan berdasarkan tanggal sinyal dan horizon. Buka panel ini saat ingin memeriksa detail performa.")
                 st.dataframe(vsummary, use_container_width=True, hide_index=True)
                 st.download_button("Unduh hasil validasi ringkas CSV", vsummary.to_csv(index=False).encode("utf-8-sig"),
-                                   file_name="anak_hasian_quant_validation_summary_v11_41_2.csv", mime="text/csv")
+                                   file_name="anak_hasian_quant_validation_summary_v11_43_0.csv", mime="text/csv")
             if vdetails is not None and not vdetails.empty:
                 with st.expander("📋 Detail kandidat dan forward return", expanded=False):
                     st.dataframe(vdetails, use_container_width=True, hide_index=True)
                     st.download_button("Unduh detail kandidat CSV", vdetails.to_csv(index=False).encode("utf-8-sig"),
-                                       file_name="anak_hasian_quant_validation_details_v11_40.csv", mime="text/csv")
+                                       file_name="anak_hasian_quant_validation_details_v11_43_0.csv", mime="text/csv")
         else:
             st.warning(st.session_state.get("quant_validation_note", "Belum ada hasil validasi."))
     st.divider()
@@ -3133,7 +3277,19 @@ if mode == "📐 Advanced Quant Ranking":
         daily_h = daily_h[daily_h["Ticker"].astype(str).str.upper().isin(eligible_tickers)].copy()
         daily_pool = daily_h.get("DailyPool", pd.Series("", index=daily_h.index)).astype(str).str.upper()
         daily_h = daily_h[daily_pool.isin(["EXECUTION-QUALIFIED", "CONSTRUCTIVE / WAIT"])].copy()
-        daily_h = daily_h.sort_values(["DailyRankTier", "DailyScore"], ascending=[True, False]).head(10)
+        # Keep the established Daily priority logic, but expose its source Quant rank
+        # and the exact ordering basis so a #1 Daily card is not mistaken for #1 overall.
+        quant_lookup = qdf.set_index(qdf["Ticker"].astype(str).str.upper())
+        daily_h["QuantRankSource"] = daily_h["Ticker"].astype(str).str.upper().map(quant_lookup["QuantRank"].to_dict())
+        daily_h["QuantScoreSource"] = daily_h["Ticker"].astype(str).str.upper().map(quant_lookup["QuantitativeScore"].to_dict())
+        daily_h = daily_h.sort_values(
+            ["DailyRankTier", "_data_rank", "_risk_rank", "DailyScore", "RR"]
+            if all(c in daily_h.columns for c in ["_data_rank", "_risk_rank", "RR"])
+            else ["DailyRankTier", "DailyScore"],
+            ascending=[True, False, False, False, False] if all(c in daily_h.columns for c in ["_data_rank", "_risk_rank", "RR"]) else [True, False],
+            na_position="last"
+        ).head(10).copy()
+        daily_h["DailyDisplayRank"] = range(1, len(daily_h) + 1)
     else:
         daily_h = pd.DataFrame()
 
@@ -3149,7 +3305,8 @@ if mode == "📐 Advanced Quant Ranking":
         weekly_h = pd.DataFrame()
 
     with st.expander(f"⚡ Daily Potential · {len(daily_h)} kandidat · klik untuk membuka", expanded=False):
-        st.caption("Kandidat Daily memakai mesin Daily yang sudah ada. ACTIONABLE tetap memerlukan konfirmasi data live, Risk Gate, trigger, dan kondisi pasar; WATCH bukan perintah entry.")
+        st.caption("Daily Rank adalah urutan di dalam shortlist Daily yang lolos Quant eligibility dan DailyPool (EXECUTION-QUALIFIED / CONSTRUCTIVE-WAIT), bukan peringkat seluruh saham. Urutan: Daily Rank Tier → kualitas data/risiko → Daily Score → R/R. Quant Rank ditampilkan sebagai pembanding, bukan penentu urutan Daily.")
+        st.caption("ACTIONABLE tetap memerlukan konfirmasi data live, Risk Gate, trigger, dan kondisi pasar; WATCH bukan perintah entry.")
         if daily_h.empty:
             st.info("Belum ada kandidat Daily yang lolos filter teknikal dan data pada snapshot aktif. Sistem tidak memaksakan kuota 10 saham.")
         else:
@@ -3164,13 +3321,21 @@ if mode == "📐 Advanced Quant Ranking":
                     rsi_h = fmt(rrh.get("RSI"), 1)
                     vol_h = fmt(rrh.get("VolumeRatio"), 2)
                     reason_h = html.escape(str(rrh.get("DailyRankReason", "Perlu pemeriksaan chart.")))
+                    qrank_h = fmt(rrh.get("QuantRankSource"), 0)
+                    qscore_h = fmt(rrh.get("QuantScoreSource"), 1)
+                    drank_h = fmt(rrh.get("DailyDisplayRank"), 0)
+                    pool_h = html.escape(str(rrh.get("DailyPool", "—")))
+                    exec_h = "LIVE CONFIRMED" if bool(rrh.get("DailyExecutionEligible", False)) else "BELUM SIAP ENTRY"
                     cols_h[j].markdown(
-                        f"""<div style="background:#173B50;border:1px solid #4C7892;border-radius:10px;padding:11px;min-height:142px;">
-                        <div style="font-size:19px;font-weight:900;color:#FFFFFF;">{t}</div>
+                        f"""<div style="background:#173B50;border:1px solid #4C7892;border-radius:10px;padding:12px;min-height:176px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-size:10px;color:#BFE5FF;font-weight:900;">DAILY RANK #{drank_h}</div><div style="font-size:10px;color:#FFE3A3;font-weight:900;">QUANT RANK #{qrank_h}</div></div>
+                        <div style="font-size:21px;font-weight:900;color:#FFFFFF;margin-top:5px;">{t}</div>
                         <div style="font-size:11px;color:#CDE8FA;font-weight:800;margin:4px 0;">{disp_h}</div>
-                        <div style="font-size:12px;color:#FFFFFF;">Daily Score <b>{score_h}</b> · Harga {px_h}</div>
-                        <div style="font-size:11px;color:#D5E7F5;">Setup: {setup_h} · RSI {rsi_h} · Vol Ratio {vol_h}</div>
-                        <div style="font-size:10px;color:#BFD7E8;margin-top:6px;">{reason_h}</div></div>""",
+                        <div style="font-size:12px;color:#FFFFFF;">Daily Score <b>{score_h}</b> · Quant Score <b>{qscore_h}</b></div>
+                        <div style="font-size:11px;color:#D5E7F5;">Harga {px_h} · RSI {rsi_h} · Vol Ratio {vol_h}</div>
+                        <div style="font-size:10px;color:#D5E7F5;margin-top:5px;">Setup: {setup_h}</div>
+                        <div style="font-size:10px;color:#BFD7E8;margin-top:5px;">Prioritas: {reason_h}</div>
+                        <div style="font-size:10px;color:#FFE3A3;margin-top:5px;">{pool_h} · {exec_h}</div></div>""",
                         unsafe_allow_html=True
                     )
 
