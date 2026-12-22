@@ -3120,7 +3120,7 @@ hr{border-color:#24465d!important}
 # Main application masthead is replaced by the always-visible panorama hero below.
 
 with st.sidebar:
-    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.46.0 PRO · SIGNATURE TERMINAL · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="control-card"><div class="control-title">ANAK HASIAN STOCK SCANNER</div><div style="font-size:18px;font-weight:850;color:#fff;margin-top:3px">V11.49.1 PRO · UNIFIED BROKERAGE TERMINAL · SIMPLE 600</div><div class="small-note" style="margin-top:4px">Daily & Swing · Top 6</div></div>',unsafe_allow_html=True)
     # Menu navigasi dan konfigurasi ditampilkan terbuka agar mudah diakses.
     scan_now=st.button("🔄 SCAN SAHAM",type="primary",use_container_width=True)
     st.caption("Memperbarui hasil screening tanpa mengubah snapshot EOD resmi.")
@@ -3140,11 +3140,14 @@ with st.sidebar:
     st.caption("Tampilan ringkas. Daftar Top 3/10/50/150 digabungkan dalam Ringkasan & Kandidat.")
 
 # Always-visible cinematic masthead. Image is decorative; no analytical data is embedded in it.
-hero_asset=os.path.join(BASE_DIR,"assets","anak_hasian_dashboard_hero.png")
-if os.path.exists(hero_asset):
+# Resolve panorama relative to app.py so it survives folder moves and deployment.
+hero_asset=os.path.join(os.path.dirname(os.path.abspath(__file__)),"assets","anak_hasian_dashboard_hero.png")
+if os.path.isfile(hero_asset) and os.path.getsize(hero_asset)>0:
     with open(hero_asset,"rb") as _hero_f:
         _hero_b64=base64.b64encode(_hero_f.read()).decode("ascii")
-    st.markdown(f'''<div class="ah45-hero" style="background-image:url(data:image/png;base64,{_hero_b64})"><div class="ah45-copy"><div class="ah45-kicker">ANAK HASIAN · INSTITUTIONAL MARKET INTELLIGENCE</div><div class="ah45-title">Professional Equity Screening Terminal</div><div class="ah45-sub">Market overview · Quantitative ranking · Price action · Risk & execution discipline</div><span class="ah45-chip">IDX UNIVERSE · EOD-BASED ANALYTICS · DECISION SUPPORT</span></div></div>''',unsafe_allow_html=True)
+    st.markdown(f'''<div class="ah45-hero" role="img" aria-label="ANAK HASIAN market intelligence panorama" style="background-image:url(data:image/png;base64,{_hero_b64})"><div class="ah45-copy"><div class="ah45-kicker">ANAK HASIAN · INSTITUTIONAL MARKET INTELLIGENCE</div><div class="ah45-title">Professional Equity Screening Terminal</div><div class="ah45-sub">Market overview · Quantitative ranking · Price action · Risk & execution discipline</div><span class="ah45-chip">IDX UNIVERSE · EOD-BASED ANALYTICS · DECISION SUPPORT</span></div></div>''',unsafe_allow_html=True)
+else:
+    st.error(f"Panorama dashboard tidak ditemukan. Pastikan file tersedia di: {hero_asset}")
 
 # Load current/EOD state before market metrics so IHSG can be date-synchronized to the scan.
 snap=read_snapshot(latest_snapshot())
